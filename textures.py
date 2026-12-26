@@ -86,6 +86,8 @@ class Textures:
             names = genome(raw)[1][5:]
             if all(s.lower() in self.surfaces for s in names):
                 continue
+            from landscape import parts
+            names = [name for _, name, _ in parts(raw)]
             phys = meshes.read(collision)
             end, n = u32(phys, 10), u32(phys, 60)
             if n != len(names):

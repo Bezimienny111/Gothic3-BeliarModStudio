@@ -65,6 +65,30 @@ Zaznacz|Select
 Podaj nowe ID projektu. Kopia zachowa również zadania, dialogi i inne zmiany.|Enter a new project ID. The copy keeps quests, dialogues and all other changes.
 Zmieniono grunt i kolizje. Sprawdź w grze przejścia NPC i wysokość fundamentów. Obiekty i sieć AI pozostają na swoich pozycjach.|Terrain and collisions changed. Check NPC routes and foundations in game. Objects and the AI network stay in their original positions.
 osobny katalog v001, v002… z projektem i raportem. Nie zmienia gry.|a separate v001, v002… folder with the project and report. Leaves the game unchanged.
+Sprawdź cache|Inspect cache
+Przywróć poprzedni cache|Restore previous cache
+Przygotuj odbudowę|Prepare rebuild
+Przywrócić kopię? Bieżące pliki pozostaną w osobnym folderze.|Restore the backup? Current files will be retained in a separate folder.
+Zamknij Adanosa. Przenieść cache do kopii i pozostawić pusty folder? Po uruchomieniu sprawdź, czy silnik odbudował dane.|Close Adanos. Move the current cache aside and leave an empty folder? Check whether the engine recreates the files after launch.
+Mały dom|Small house
+Kuźnia|Smithy
+Strażnica|Guardhouse
+Piętrowy dom|Two-storey house
+Wieża|Tower
+Stodoła|Barn
+Płot|Fence
+Krzesło|Chair
+Stół|Table
+Ławka|Bench
+Kamień|Stone
+Skała|Rock
+Jabłoń|Apple tree
+Jodła|Fir
+Dąb|Oak
+Paproć|Fern
+Zioło|Herb
+Roślina|Plant
+Gałąź|Branch
 Źródła|Sources
 Konflikty|Conflicts
 Kontrola|Review
@@ -529,6 +553,9 @@ Porzucić niezapisane zmiany formularza?|Discard unsaved form changes?`.split('\
 // UI text only. Never rewrite a project value, game text or archive identifier.
 function translateStudio(text){
  if(!text)return text
+ if(text.includes('\n'))return text.split('\n').map(translateStudio).join('\n')
+ if(text.includes('  '))return text.split(/ {2,}/).map(translateStudio).join('  ')
+ if(text.includes('\u00a0')&&!/\d\u00a0\d/.test(text))return text.split('\u00a0').map(translateStudio).join('\u00a0')
  const value=text.trim()
  if(englishLabels.has(value))return text.replace(value,englishLabels.get(value))
  if(text.includes(' / ')&&englishLabels.has(text.split(' / ')[0].trim()))return text.split(' / ').map(translateStudio).join(' / ')

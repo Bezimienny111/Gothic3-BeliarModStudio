@@ -421,6 +421,13 @@ class Studio:
         if self.instances or self.moves:
             bundles['Projects_compiled'] = dict(self.catalog.scene.export(self.instances, self.catalog.world))
         if self.sculpt:
+            edited_cells = {op['cell'] for op in self.sculpt if op['mode'] == 'mesh'}
+            if edited_cells:
+                previous = getattr(self, 'original_sources', {})
+                for path, digest in terrain_edit.sources(self.catalog, self.sculpt).items():
+                    if Path(path).name.lower() in edited_cells:
+                        check(path not in previous or previous[path] == digest,
+                              'Zmieniona siatka źródłowa. Przywróć wersję z projektu · '+path)
             terrain_files = terrain_edit.export(self.catalog, self.sculpt)
             if terrain_files:
                 bundles['_compiledMesh'] = terrain_files

@@ -11,6 +11,7 @@ function assetTitle(name,kind,model){
  const title=get(kind,name)?.[1]
  if(title&&title!=='-')return title
  const label=kind!=='item'&&assetNames.find(([word])=>model.includes(word))?.[1]
+ if(label&&document.documentElement.lang==='en')return translateStudio(label)
  return label||name.replace(/^G3_/i,'').replaceAll('_',' ')
 }
 function sectorWarning(o,xyz){

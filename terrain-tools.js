@@ -110,7 +110,9 @@ function terrainControls(){
  <small>Alt + klik pobiera materiał. Malowanie zmienia całe trójkąty.</small></div>
  <div id="routeTools" hidden><label>Limit nachylenia (°)<input id="slopeLimit" type="number" min="1" max="89" value="45"></label>
  <small>Kliknij początek i koniec trasy. Ctrl + klik wyklucza trójkąt z próby. Zielony oznacza łagodny grunt, czerwony przekroczenie limitu.</small>
- <p id="pathReport"></p><button id="resetPath">Wyczyść trasę</button><small>Test po siatce gruntu. Nie uwzględnia obiektów ani szerokości NPC. Nie zmienia pamięci nawigacji gry.</small></div>
+ <p id="pathReport"></p><button id="resetPath">Wyczyść trasę</button><small>Test po siatce gruntu. Nie uwzględnia obiektów ani szerokości NPC. Nie zmienia pamięci nawigacji gry.</small>
+ <details><summary>Adanos · cache</summary><button id="navInspect">Sprawdź cache</button><small id="navFiles"></small>
+ <button hidden id="navSwitch"></button></details></div>
  <div id="roadTools" hidden><select id="roadKind"><option value="road">Droga</option><option value="river">Koryto rzeki</option><option value="ramp">Skarpa</option></select>
  <label>Głębokość / wysokość (cm)<input type="number" min="1" max="500" id="roadDepth" value="120"></label>
  <label><input id="roadPaint" type="checkbox" checked> Materiał z zakładki Tekstury</label>
@@ -302,6 +304,22 @@ function landEditor(getView,actions,commit,brush,render){
   apply(new Map([[i,[{},{p,...painted(p)}]]]))
  }
  $('roadApply').onclick=line
+ async function cache(action='status',expected=null){
+  $('navSwitch').hidden=true
+  try{
+   const state=await api('adanos-nav',{action,expected})
+   const restore=state.backup.length>0
+   $('navFiles').textContent=state.path+' · '+state.files.length+' BIN · '+state.backup.length+' backup'
+   $('navSwitch').textContent=restore?'Przywróć poprzedni cache':'Przygotuj odbudowę'
+   $('navSwitch').hidden=!restore&&!state.files.length
+   $('navSwitch').onclick=()=>{
+    const msg=restore?'Przywrócić kopię? Bieżące pliki pozostaną w osobnym folderze.':
+     'Zamknij Adanosa. Przenieść cache do kopii i pozostawić pusty folder? Po uruchomieniu sprawdź, czy silnik odbudował dane.'
+    if(confirm(msg+'\n'+state.path))cache(restore?'restore':'prepare',state)
+   }
+  }catch(e){if($('navFiles'))$('navFiles').textContent=e.message}
+ }
+ $('navInspect').onclick=()=>cache()
  for(const key of ['sunHour','castShadow','normalMap','ambient','showTextures','slopeLimit'])$(key).oninput=()=>{
   $('hourText').textContent=$('sunHour').value+':00'
   if(key==='slopeLimit')clear()

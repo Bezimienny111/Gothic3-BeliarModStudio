@@ -130,6 +130,12 @@ W **Przejściach** ustaw próbny limit nachylenia i kliknij początek oraz konie
 
 To analiza lokalnej siatki gruntu. Nie uwzględnia szerokości postaci, kolizji obiektów ani skryptów. Próg 45° jest ustawieniem testowym. Osobna opcja **Sieć AI** wyświetla połączenia odczytane z gry. Eksport nie przebudowuje `NavigationMap.xnav` ani pamięci nawigacji Adanosa. Sprawdź przejścia w grze z towarzyszem.
 
+### Pamięć nawigacji Adanosa
+
+W **Teren → Przejścia → Adanos · cache** kliknij **Sprawdź cache**. Studio odczytuje folder `Adanos` obok `Data`. Dla osobnej instalacji ustaw przed uruchomieniem programu `$env:BELIAR_ADANOS_DIR = 'V:\RisenDev\Gothic 3\Adanos'`. Sprawdź wyświetloną ścieżkę. Sama kontrola niczego nie przenosi.
+
+Po zainstalowaniu zmian w kopii testowej zamknij Adanosa. **Przygotuj odbudowę** po potwierdzeniu przenosi znany folder `cache/navmesh` do `cache/navmesh.beliar-backup` i zostawia pusty folder. Uruchom grę i odwiedź zmieniony obszar. Zamknij grę, sprawdź ponownie liczbę plików BIN i przejście NPC. To eksperymentalna próba wymuszenia odświeżenia przez silnik. Studio nie zapisuje formatu Recast i nie gwarantuje odbudowy. **Przywróć poprzedni cache** zachowuje bieżącą sesję w osobnym folderze i przywraca poprzedni stan. Przy nieznanym układzie plików Studio przerywa operację.
+
 ### Diagnostyka źródeł
 
 W **Źródła → Odczytane warstwy i uwagi** rozwiń komunikat. Znajdziesz jego znaczenie, możliwe skutki, zalecane działanie i ścieżki plików. Informacja o pustej warstwie nie wymaga zmiany numeracji. Ograniczenie odczytu oznacza, że indeks Studio może być niepełny. Ograniczenie edycji informuje, że program nie może bezpiecznie zapisać przekształceń wskazanej warstwy. Przed zmianą danych porównaj kopię pliku z właściwą wersją moda.

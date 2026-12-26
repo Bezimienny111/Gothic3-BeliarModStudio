@@ -84,6 +84,9 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == '/simulate':
             from simulation import simulate
             return simulate(s, **args)
+        if self.path == '/adanos-nav':
+            from adanos_nav import navigation_status
+            return navigation_status(s.catalog.game, **args)
         if self.path in ('/textures', '/texture-images'):
             from textures import database
             db = database(s.catalog)

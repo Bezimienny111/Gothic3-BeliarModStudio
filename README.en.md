@@ -131,6 +131,12 @@ In **Paths**, set a slope limit and click the start and end. Green represents ge
 
 This local test ignores NPC width, scripts and object collisions. The default 45° threshold is a diagnostic setting. **AI network** displays the original game connections separately. Export leaves `NavigationMap.xnav` and the Adanos navigation cache unchanged. Test followers in game.
 
+### Optional Adanos navigation cache
+
+In **Terrain → Paths → Adanos · cache**, click **Inspect cache**. By default Studio looks in the Adanos directory next to Data. For another installation, set `$env:BELIAR_ADANOS_DIR = 'C:\Games\Gothic 3\Adanos'` before starting Studio. Confirm the displayed folder. Inspection makes no changes.
+
+After installing a terrain mod in a test copy, exit Adanos. **Prepare rebuild** asks for confirmation before moving the recognized `cache/navmesh` directory to `cache/navmesh.beliar-backup` and leaving an empty cache folder. Launch the engine, visit the area and exit. Inspect the BIN count again and test actual NPC movement. This is an experimental cache invalidation procedure. Studio does not write Recast data or guarantee regeneration. **Restore previous cache** keeps the current session in a separate timestamped directory and restores the original folder. Unknown layouts prevent changes.
+
 ## Packaging and testing
 
 ![Package review and output location](docs/export-en.png)
