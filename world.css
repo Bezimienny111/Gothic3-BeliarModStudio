@@ -1,0 +1,85 @@
+#worldEditor{width:min(97vw,1880px);height:94vh;max-width:none;max-height:none;overflow:hidden;padding:0;background:#f6f5ee}
+#worldEditor[open]{display:flex;flex-direction:column}
+#worldEditor .worldBar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;background:var(--pine);padding:11px 16px;color:#fbfbef}
+.worldBar h2{color:#fff;margin:0 10px 0 0;font:22px Georgia,serif}
+.worldBar button{background:#28483d;color:white;border:1px solid #557467}
+.worldBar button:hover{background:#476957}
+.worldBar button.primary{background:#efc77f;color:#172c25}
+#worldLayout{display:grid;grid-template-columns:235px minmax(0,1fr) 292px;flex:1;min-height:0}
+#worldEditor .worldPanel{overflow:auto;padding:14px;min-height:0}
+#worldEditor label{display:block;color:#345349;font-size:12px}
+#worldEditor input,#worldEditor select{font-size:13px;padding:7px;margin:3px 0 7px}
+#worldEditor h3{margin:4px 0 10px;overflow-wrap:anywhere}
+#worldEditor small{overflow-wrap:anywhere;display:block}
+#sceneList{overflow:auto;max-height:42vh;margin:8px 0 14px}
+#sceneList button{width:100%;text-align:left;justify-content:flex-start;background:none;display:block;border:none;white-space:normal;overflow-wrap:anywhere;padding:7px 8px;font-size:13px}
+#sceneList button:hover{background:#e2e8de}
+#sceneList button.chosen{color:#fff;background:var(--pine)}
+#sceneList button.chosen small{color:#f2ca84}
+#sceneBox{position:relative;overflow:hidden;background:#20382d;min-height:0}
+#worldGL,#worldHud{display:block;width:100%;height:100%;position:absolute;inset:0;outline:none}
+#worldGL{touch-action:none;cursor:grab}
+#worldGL:active{cursor:grabbing}
+#worldHud{pointer-events:none}
+#sceneBox .sceneTips,#worldStats{pointer-events:none;position:absolute;left:12px;right:12px;bottom:10px;padding:8px 11px;background:#10241fd9;color:#fff;border-radius:8px;font-size:12px}
+#worldStats{top:12px;bottom:auto;right:auto;max-width:90%}
+#worldStatus{padding:9px 16px;border-top:1px solid var(--line);font-size:13px;color:#345349}
+#worldStatus.bad{color:var(--red);font-weight:600}
+#worldEditor .lineTools{gap:6px;align-items:center}
+#worldEditor .lineTools label{min-width:65px}
+#worldEditor button{font-size:13px;padding:7px 9px}
+#worldEditor button[aria-pressed=true]{background:var(--pine);color:white}
+#worldEditor .worldBar button[aria-pressed=true]{background:#e2eee3;color:var(--pine)}
+#worldEditor .worldBar button[aria-pressed]{min-width:76px}
+#worldEditor.sculpting :is(#objectPanel,#inspector,#inspector+hr,.editTools,.objectTips,.objectOnly){display:none}
+#worldEditor.sculpting #worldGL{cursor:crosshair}
+#brushModes{display:grid;grid-template-columns:1fr 1fr;gap:5px;margin:12px 0 20px}
+#worldEditor #brushModes button{padding:10px 3px}
+#terrainPanel output{float:right;color:var(--pine);font-weight:bold;font-variant-numeric:tabular-nums}
+#worldEditor #terrainPanel input[type=range]{width:100%;padding:0;accent-color:var(--pine);margin:8px 0 16px}
+#brushInfo{border-radius:8px;background:#dfe9df;padding:12px;margin:10px 0;font-size:13px;font-variant-numeric:tabular-nums}
+#brushInfo small{margin-top:5px}
+#terrainPanel small{line-height:1.55}
+#worldEditor details{background:none;margin:10px 0}
+#worldEditor .warning{font-size:12px;overflow-wrap:anywhere}
+#worldEditor label input[type=checkbox]{width:auto;margin:6px 6px 6px 0}
+#worldEditor hr{border:0;border-top:1px solid var(--line);margin:14px 0}
+#worldEditor #worldProblems{max-height:130px;overflow:auto}
+#worldEditor #browseModels{width:100%;margin-bottom:14px;font-weight:650}
+#library3d{width:min(1120px,95vw);max-height:93vh;padding:0}
+.catalogHead,.catalogFoot,.catalogFilters,.editTools{display:flex;align-items:center;gap:8px}
+.catalogHead{justify-content:space-between;padding:15px 20px;background:var(--pine)}
+.catalogHead h2{color:white;margin:3px 0 0}
+.catalogHead .eyebrow{color:var(--gold)}
+.catalogBody{display:grid;grid-template-columns:56% 44%}
+.catalogLeft,.catalogRight{padding:18px;min-width:0}
+.catalogRight{background:#f0f1e9;border-left:1px solid var(--line);overflow-wrap:anywhere}
+.catalogFilters{flex-wrap:wrap}
+.catalogFilters input[type=search]{flex:1;min-width:140px}
+.catalogFilters select{width:auto}
+.catalogFilters label{font-size:13px;white-space:nowrap;display:flex;align-items:center;gap:5px}
+.catalogFilters input[type=checkbox]{width:auto;margin:0}
+#assetGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin:14px 0}
+#assetGrid button{display:block;min-width:0;padding:5px 5px 9px;border-radius:10px;text-align:left;background:#fffefa}
+#assetGrid button:hover{border-color:var(--green)}
+#assetGrid button[aria-pressed=true]{background:#e5eee7;border-color:var(--pine);box-shadow:0 0 0 1px var(--pine)}
+#assetGrid canvas,#assetCanvas{display:block;width:100%;background:#dee6db;border-radius:7px}
+#assetGrid canvas{height:clamp(58px,12vh,130px);object-fit:contain}
+#assetGrid b,#assetGrid small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin:5px 4px 0;font-size:13px}
+#assetGrid small{font-size:11px;margin-top:1px}
+#assetCanvas{height:clamp(180px,34vh,375px);cursor:grab;touch-action:none;margin-bottom:7px}
+#assetInfo h3{margin:16px 0 4px}
+#assetInfo p{margin:8px 0}
+.catalogFoot small{margin-right:auto}
+.editTools{position:absolute;top:56px;left:12px;right:12px;gap:4px;flex-wrap:wrap;pointer-events:none}
+#worldEditor .editTools>*{pointer-events:auto;font-size:12px;width:auto;margin:0;padding:6px 8px;box-shadow:0 1px 5px #152b2533;background:#fffefaee}
+#worldEditor .editTools button[aria-pressed=true]{background:var(--pine);border-color:#f6cb7e}
+#worldEditor .editTools select{max-width:145px}
+#worldEditor .axes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+#worldEditor .axes input{width:100%;padding:6px 3px}
+#worldEditor .axes label:nth-child(1){color:#af4235}
+#worldEditor .axes label:nth-child(2){color:#287351}
+#worldEditor .axes label:nth-child(3){color:#2861a4}
+@media(max-width:780px){.catalogBody{grid-template-columns:1fr}.catalogRight{grid-row:1}#assetCanvas{height:170px}.catalogLeft,.catalogRight{padding:10px}}
+@media(max-width:1100px){#worldLayout{grid-template-columns:190px minmax(0,1fr) 240px}#worldEditor .worldPanel{padding:9px}.worldBar h2{font-size:18px}}
+@media(max-width:760px){#worldLayout{grid-template-columns:1fr 1fr;grid-template-rows:48% 52%}#sceneBox{grid-column:1/3;grid-row:1}#sceneBox .sceneTips{display:none}}

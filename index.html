@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="studio" content="CSRF_TOKEN">
+<title>Gothic3 Beliar Mod Studio</title>
+<script defer src="/language.js"></script>
+<link rel="stylesheet" href="/studio.css">
+<link rel="stylesheet" href="/map.css">
+<link rel="stylesheet" href="/workshop.css">
+<link rel="stylesheet" href="/world.css">
+<script defer src="/ui.js"></script>
+<script defer src="/map.js"></script>
+<script defer src="/workshop.js"></script>
+<script defer src="/scene.js"></script>
+<link rel="stylesheet" href="/terrain-tools.css">
+<script defer src="/textures.js"></script>
+<script defer src="/terrain-tools.js"></script>
+<script defer src="/sculpt.js"></script>
+<script defer src="/viewport.js"></script>
+<script defer src="/library.js"></script>
+<script defer src="/world.js"></script>
+</head>
+<body>
+<header>
+  <div class="brand"><svg width="37" height="42" viewBox="0 0 40 46" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" d="M20 2 37 10 34 31 20 43 6 31 3 10Z M9 14 20 8 31 14 M12 30 28 14M12 14 28 30M10 23 17 30M30 23 23 30"/></svg>
+    <div>Gothic3 <em>Beliar</em><small>MOD STUDIO</small></div></div>
+  <button id="uiLanguage" title="English / Polski">EN</button>
+  <button id="project">Projekt</button>
+  <button id="sources">Źródła</button>
+  <button id="compare">Konflikty</button>
+  <span class="space"></span>
+  <button id="review">Kontrola</button>
+  <button class="primary" id="export">Eksportuj mod</button>
+</header>
+<main>
+  <aside><div id="nav"></div><button id="openAtlas" aria-label="Mapa świata" title="Mapa świata"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M2 5l7-3 6 3 7-3v17l-7 3-6-3-7 3zM9 2v17M15 5v17"/></svg><span>Mapa świata</span></button><div class="space"></div><button id="help">Pomoc</button><small>GOTHIC 3 &nbsp; / &nbsp; CP 1.75</small></aside>
+  <section id="library">
+    <div class="pad">
+      <div class="flex"><h2 id="heading">Biblioteka</h2><button class="add" id="add">+ Dodaj</button></div>
+      <input id="query" type="search" placeholder="Szukaj nazwy lub ID…" aria-label="Szukaj w bibliotece">
+      <div class="flex"><select id="scope" aria-label="Zakres biblioteki"></select><span id="amount"></span></div>
+    </div>
+    <div id="results"></div>
+    <div id="pages"></div>
+  </section>
+  <article id="editor"></article>
+</main>
+<dialog id="opening" aria-labelledby="openingTitle">
+  <div class="eyebrow">Gothic3 Beliar Mod Studio</div>
+  <h2 id="openingTitle">Wczytywanie danych gry</h2>
+  <progress aria-label="Wczytywanie danych"></progress>
+  <p id="openingStage" role="status">Otwieranie warsztatu…</p>
+  <small id="openingHint">Pozostaw konsolę Studio otwartą podczas pracy.</small>
+</dialog>
+<dialog id="modal"></dialog>
+<dialog id="worldEditor" aria-label="Edytor świata 3D"></dialog>
+<dialog id="library3d" aria-label="Katalog obiektów 3D"></dialog>
+<dialog id="atlas" aria-labelledby="mapTitle">
+  <div class="mapbar">
+    <h2 id="mapTitle">Mapa świata</h2><small id="mapStats"></small><span class="space"></span>
+    <button id="editWorld" class="primary">Edytor świata 3D</button><button id="view3d">Spawn 3D</button><button id="saveMap">Zapisz PNG</button><button id="closeMap">Wróć do edytora ✕</button>
+  </div>
+  <div id="mapBody">
+    <section id="mapPanel">
+      <div class="eyebrow">Przeszukaj świat</div>
+      <input id="mapSearch" type="search" aria-label="Szukaj na mapie" placeholder="Nazwa, ID lub X/Y/Z…">
+      <div id="mapResults"></div>
+      <div id="mapLayers"></div>
+      <button id="mapFocus">Powiązane z wpisem</button>
+      <div id="mapSelection"></div>
+      <div class="flex"><h3>Nawigacja</h3><button id="clearRoute">Wyczyść</button></div>
+      <div class="flex" id="routeActions"><button id="routeA">Ustaw A</button><button id="routeB">Ustaw B</button></div>
+      <div id="routeInfo"></div>
+      <small>Trasa orientacyjna po strefach ruchu NPC. Odcinki przerywane pokazują dojście poza siecią. Przeszkody, zamknięte bramy i stan gry mogą zmienić dostępność.</small>
+    </section>
+    <section id="mapArea">
+      <canvas tabindex="0" aria-label="Mapa. Przesuwaj strzałkami, przybliżaj plusem, oddalaj minusem. Enter wybiera środek." id="mapCanvas"></canvas>
+      <div class="mapTools"><button id="mapPlus" title="Przybliż">+</button><button id="mapMinus" title="Oddal">−</button><button id="mapFit">Cały świat</button></div>
+      <div id="mapStatus" role="status"></div>
+      <div id="mapTooltip" hidden></div>
+    </section>
+  </div>
+</dialog>
+<div id="spinner" role="status">Otwieranie warsztatu…</div>
+<div id="notice" role="status" hidden></div>
+</body></html>

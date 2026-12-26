@@ -1,0 +1,48 @@
+#openAtlas{color:var(--gold);border:1px solid #edc27a44}
+#atlas{padding:0;width:97vw;height:94dvh;max-width:1800px;max-height:96dvh;overflow:hidden}
+#atlas[open]{display:flex;flex-direction:column}
+.mapbar{display:flex;align-items:center;gap:15px;background:var(--pine);color:white;padding:13px 20px}
+.mapbar h2{margin:0;color:var(--gold)}
+.mapbar small{color:#c0d0c8}
+.mapbar button{background:#ffffff10;color:white;border:1px solid #ffffff42}
+.mapbar button:hover{background:#ffffff25}
+#mapBody{display:grid;grid-template-columns:305px minmax(0,1fr);flex:1;min-height:0}
+#mapPanel{padding:20px;overflow:auto;background:var(--white);scrollbar-width:thin}
+#mapPanel .eyebrow{margin-bottom:2px}
+#mapPanel h3{margin:0}
+#mapPanel button{font-size:13px}
+#mapResults{max-height:23vh;overflow:auto}
+#mapResults button{display:block;width:100%;text-align:left;border:none;border-bottom:1px solid var(--line);border-radius:0;white-space:normal;overflow-wrap:anywhere}
+#mapResults small{display:block}
+#mapLayers{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin:15px 0}
+#mapLayers label{font-weight:500;display:flex;align-items:center;gap:5px;cursor:pointer}
+#mapLayers input{margin:0}
+#mapLayers i{display:inline-block;width:10px;height:10px;border-radius:50%;border:1px solid #0003}
+#mapFocus{white-space:normal;width:100%}
+#mapSelection{background:#eff2e9;border-radius:9px;padding:13px;margin:15px 0;overflow-wrap:anywhere}
+#mapSelection p,#routeInfo p{margin:5px 0;font-size:13px}
+#mapSelection button{padding:7px 9px;margin:7px 4px 0 0}
+#routeInfo{overflow-wrap:anywhere;margin:10px 0}
+#routeActions button{flex:1;color:white;border:none;margin-top:8px}
+#routeA{background:#227561}
+#routeB{background:#ac522f}
+#mapArea{position:relative;overflow:hidden;background:#4c868d}
+#mapCanvas{width:100%;height:100%;position:absolute;inset:0;cursor:crosshair;touch-action:none;outline-offset:-3px}
+#mapCanvas.drag{cursor:grabbing}
+.mapTools{position:absolute;left:15px;top:15px;display:flex;gap:5px}
+.mapTools button{box-shadow:0 1px 5px #07323a38;min-width:36px}
+#mapStatus,#mapTooltip{position:absolute;max-width:90%;pointer-events:none;color:white;background:#122e28eb;padding:7px 12px;border-radius:6px;font-size:12px}
+#mapStatus{bottom:15px;left:15px}
+#mapTooltip{overflow-wrap:anywhere;max-width:230px}
+@media(max-width:850px){
+ #atlas{width:100vw;height:99dvh;max-height:99dvh}
+ .mapbar{padding:8px;gap:6px}
+ .mapbar h2{font-size:18px}
+ .mapbar small{display:none}
+ .mapbar button{padding:6px;font-size:12px}
+ #mapBody{grid-template-columns:1fr;grid-template-rows:55% 45%}
+ #mapArea{grid-row:1}
+ #mapPanel{padding:12px}
+ #openAtlas{display:flex;position:absolute;right:4px;top:2px;width:40px;height:40px}
+ aside{position:relative;padding-right:48px}
+}

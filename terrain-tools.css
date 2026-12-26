@@ -1,0 +1,32 @@
+#landTabs,.meshCommands,.texAdjust{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin:10px 0}
+#worldEditor #landTabs button,#worldEditor .meshCommands button{font-size:12px;padding:8px 1px}
+#meshTools,#paintTools,#roadTools,#routeTools,#lightTools{margin-bottom:15px}
+#meshInfo{display:block;font-size:13px;margin:9px 0}
+#worldEditor label.xyz{display:flex;align-items:center;gap:6px}
+#worldEditor label.xyz input{margin:2px}
+#worldEditor input[type=range]{accent-color:#28785e}
+#paintSwatch{display:flex;gap:9px;align-items:center;font-size:12px;overflow-wrap:anywhere;margin:12px 0}
+#paintImage{width:62px;height:62px;border-radius:8px}
+#textureLibrary{max-width:none;max-height:none;width:min(1140px,96vw);height:min(880px,94vh);padding:0;overflow:hidden;background:#f7f6ef;color:var(--pine)}
+#textureLibrary[open]{display:flex;flex-direction:column}
+#textureLibrary .worldBar{display:flex;gap:12px;align-items:center;background:var(--pine);padding:10px 18px}
+.texColumns{display:grid;grid-template-columns:minmax(0,1fr) 330px;min-height:0;flex:1}
+.texColumns section{padding:16px;overflow:auto;min-width:0}
+.texFilter,.texActions{display:flex;gap:8px;align-items:center;margin-bottom:12px;justify-content:space-between}
+.texFilter select,.texFilter input,.texEditor select{font-size:13px;margin:0;min-width:0}
+#texGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(122px,1fr));gap:8px;margin-bottom:12px}
+#texGrid button{display:block;background:white;padding:5px;text-align:left;overflow:hidden;min-width:0}
+#texGrid img{width:100%;height:92px;display:block;object-fit:cover;border-radius:6px;background:#d3dcd4}
+#texGrid span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12px;padding:6px 2px}
+#texGrid button.chosen,#texGrid button:hover{background:#234e43;color:#fff}
+.texEditor{background:#e8ede6;overflow-wrap:anywhere}
+#texCanvas{width:100%;aspect-ratio:1;display:block;cursor:crosshair;touch-action:none;border-radius:9px;margin-bottom:10px}
+.texEditor small{display:block;line-height:1.35;margin:5px 0 12px}
+.texEditor label{font-size:12px}
+.texEditor input{min-width:0;width:100%;accent-color:var(--pine)}
+.texEditor .fileBtn{display:inline-block;cursor:pointer;text-decoration:underline;font-size:14px}
+.texEditor details{background:transparent;padding:4px 0;margin:6px 0}
+.texEditor button{font-size:12px;padding:7px}
+.texActions{position:sticky;bottom:-16px;background:#e8ede6;padding:10px 0;margin-bottom:0}
+#texError{color:#8f4314}
+@media(max-width:760px){.texColumns{grid-template-columns:1fr 46%}.texFilter{flex-wrap:wrap}}
