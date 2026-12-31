@@ -1,3 +1,6 @@
+#navAtlas{background:#e5eee7;border-radius:9px;padding:10px;margin:10px 0}
+#navAtlas button{padding:6px;font-size:12px}
+#navMapInfo{display:block;margin-top:5px}
 #openAtlas{color:var(--gold);border:1px solid #edc27a44}
 #atlas{padding:0;width:97vw;height:94dvh;max-width:1800px;max-height:96dvh;overflow:hidden}
 #atlas[open]{display:flex;flex-direction:column}

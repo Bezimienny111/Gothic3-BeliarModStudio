@@ -1,18 +1,8 @@
 'use strict'
 const editor3d=$('worldEditor')
-const type3d={npc:'Postacie',item:'Przedmioty',container:'Pojemniki',prop:'Wyposażenie',
+const type3d={npc:'Postacie',point:'Punkty rutyn NPC',item:'Przedmioty',container:'Pojemniki',prop:'Wyposażenie',
  tree:'Drzewa',bush:'Krzewy i rośliny',rock:'Skały i kamienie',grass:'Trawy',building:'Budynki',decor:'Dekoracje'}
 const samePosition=(a,b)=>a.every((v,i)=>Math.abs(v-b[i])<.01)
-function sceneBounds(o,m){
- if(!o.bounds)return null
- const a=m.slice(12,15),b=a.slice()
- for(let axis=0;axis<3;axis++)for(let j=0;j<3;j++){
-  const u=o.bounds[axis]*m[axis*4+j],v=o.bounds[axis+3]*m[axis*4+j]
-  a[j]+=Math.min(u,v)
-  b[j]+=Math.max(u,v)
- }
- return [a,b]
-}
 function settle(o,change){
  if(o.static)return change
  const box=sceneBounds(o,placedMatrix(o,change))
@@ -93,6 +83,25 @@ function changeByDrag(d,x,y,plane,grid,angleStep,heightFactor){
  }
  return m
 }
+function drawWorldNetwork(c,view,map,centre,radius){
+ const near=p=>Math.abs(p[0]-centre[0])<=radius*1.6&&Math.abs(p[2]-centre[2])<=radius*1.6
+ for(const line of map.world?.paths||[]){
+  if(line.length&&near(line[0]))drawRouteLine(c,view,line,'#40f7ff99',1.5)
+ }
+ for(const [zones,color] of [[map.world?.exclusions,'#ff4964'],[map.route?.addedExclusions,'#f17bff'],
+  [map.route?.before?.circleExclusions,'#ff8533'],[map.route?.after?.circleExclusions,'#ff8533']]){
+  for(const polygon of zones||[]){
+   if(polygon.some(near))drawRouteLine(c,view,[...polygon,polygon[0]],color,2.5)
+  }
+ }
+ if(map.route?.after){
+  drawRouteLine(c,view,map.route.after.points,'#ffb938',4)
+  drawRouteLine(c,view,map.route.before?.points,'#87eaff',3,true)
+ }else if(map.route?.before?.circleExclusions){
+  drawRouteLine(c,view,map.route.before.points,'#ffb938',4)
+ }
+}
+
 async function openNative(xyz,pin){
  atlas.close()
  editor3d.classList.remove('sculpting')
@@ -125,7 +134,8 @@ async function openNative(xyz,pin){
  <label><input id="showGrass" type="checkbox" checked> Trawy</label>
  <label><input id="showMarkers" type="checkbox" checked> Znaczniki zastępcze</label></div>
  <label><input id="showNav" type="checkbox"> Sieć AI</label>
- <div id="terrainNotes" hidden><hr><h3>Kontrola terenu</h3><small>Paczka zawiera model gruntu i kolizje. Sprawdź w grze, czy można przejść po zboczu. Ścieżki AI pozostają bez zmian. Przy jaskiniach pędzel może objąć też grunt powyżej lub poniżej, do 10 m w pionie.</small></div>
+ <small id="navLegend" hidden>${localText('XNAV · turkusowe ścieżki i czerwone blokady. Ostatnie porównanie z mapy · fioletowe blokady, niebieska trasa przed zmianą, złota po eksporcie.','XNAV · cyan paths and red exclusions. Last map comparison · purple exclusions, blue original route, gold exported route.')}</small>
+ <div id="terrainNotes" hidden><hr><h3>Kontrola terenu</h3><small>Sprawdź zbocza i przejścia NPC w grze. Zapis nawigacji włączysz w zakładce Przejścia. W jaskiniach pędzel może objąć też grunt do 10 m wyżej lub niżej.</small></div>
  <div class="objectOnly"><label><input id="followGround" type="checkbox"> Po przesunięciu ustaw na terenie</label>
  <small>Kolory i sylwetki SpeedTree są poglądowe. Turkusowe znaczniki oznaczają postacie. Wybrany obiekt pozostaje widoczny.</small>
  <div id="modelReport"></div>
@@ -140,33 +150,44 @@ async function openNative(xyz,pin){
  const objectHistory=[[],[]],terrainHistory=[[],[]],historyLimit=80
  let [undo,redo]=objectHistory
  let sculpt=state.sculpt.slice(),sculpting=false,cursor=null
+ let navPlan=state.navPlan
  const settings={scenery:true,plants:true,grass:true,rocks:true,markers:true,grid:0}
- const dirtyMoves=()=>JSON.stringify(moves)!==JSON.stringify(state.moves)||JSON.stringify(sculpt)!==JSON.stringify(state.sculpt)
+ const dirtyMoves=()=>JSON.stringify(moves)!==JSON.stringify(state.moves)||JSON.stringify(sculpt)!==JSON.stringify(state.sculpt)||JSON.stringify(navPlan)!==JSON.stringify(state.navPlan)
  const active=()=>sculpting?null:entries.find(o=>o.uid===selected)
  const brush=connectBrush(render)
+ const scene=()=>({view,region,entries,radius,center:[centre[0],centre[2]],floor:view?.land?.floor})
+ const nav=navController(scene,()=>navPlan,plan=>{
+  const before=snapshot()
+  navPlan=plan
+  commitTerrain(before)
+ },render,tile=>exit(tile))
  const land=landEditor(()=>view,()=>sculpt,ops=>{
   if(sculpt.length+ops.length>2000)return worldMessage('Limit 2000 operacji w projekcie.',true)
-  const before=sculpt.slice()
+  const before=snapshot()
   sculpt.push(...ops)
   view.sculpt(sculpt)
   if(!drag?.land)commitTerrain(before)
   if(ops.some(op=>op.mode==='mesh'))land.load()
   render()
- },brush,render)
+  return true
+ },brush,render,nav,scene,job,load)
  const pendingChange=()=>editor3d.open&&dirtyMoves()
  const protect=e=>{if(pendingChange()){e.preventDefault();e.returnValue=true}}
  window.addEventListener('beforeunload',protect)
- function exit(){
-  if(loading||dirtyMoves()&&!confirm('Odrzucić niezapisane zmiany terenu i obiektów?'))return
+ function exit(tile=null){
+  if(loading)return
+  if(tile&&dirtyMoves())return worldMessage('Zapisz projekt przed przejściem na mapę 2D.',true)
+  if(dirtyMoves()&&!confirm('Odrzucić niezapisane zmiany terenu i obiektów?'))return
+  nav.dispose()
   window.removeEventListener('beforeunload',protect)
   resize.disconnect()
   cancelAnimationFrame(frame)
   view?.release()
   editor3d.close()
   editor3d.replaceChildren()
-  openWorld()
+  openWorld().then(()=>{if(tile)showNavTile(tile)})
  }
- $('nativeExit').onclick=exit
+ $('nativeExit').onclick=()=>exit()
  editor3d.oncancel=e=>{
   e.preventDefault()
   if(placing||drag){cancelGesture();return}
@@ -195,27 +216,13 @@ async function openNative(xyz,pin){
    $('sceneLayers').hidden=settings.bare
    settings.brush=sculpting&&cursor?[...cursor,brush.radius()]:null
    if(sculpting)land.config(settings)
-   else Object.assign(settings,{shadow:false,normal:false,ambient:false,hour:14,limit:0,textured:$('showTextures').checked})
+   else Object.assign(settings,{shadow:false,normal:false,ambient:false,hour:14,limit:0,navTile:null,agent:null,textured:$('showTextures').checked})
    view.draw(ghost?[...entries.filter(o=>o.uid!==ghost.uid),ghost]:entries,sculpting?null:ghost?.uid||selected,settings)
    const w=hud.width=hud.clientWidth,h=hud.height=hud.clientHeight
    const c=hud.getContext('2d')
    const cross=(x,y,r)=>{c.beginPath();c.moveTo(x-r,y);c.lineTo(x+r,y);c.moveTo(x,y-r);c.lineTo(x,y+r);c.stroke()}
    c.strokeStyle='#ffffffb0';c.lineWidth=2;cross(w/2,h/2,6)
-   if($('showNav').checked){
-    c.strokeStyle='#40f7ff99';c.lineWidth=1.5
-    for(const line of mapState.world.paths){
-     if(!line.length||Math.hypot(line[0][0]-centre[0],line[0][2]-centre[2])>radius*1.6)continue
-     c.beginPath()
-     let pen=false
-     for(const v of line){
-      const xy=view.screen(v)
-      if(!xy){pen=false;continue}
-      if(pen)c.lineTo(...xy);else c.moveTo(...xy)
-      pen=true
-     }
-     c.stroke()
-    }
-   }
+   if($('showNav').checked)drawWorldNetwork(c,view,mapState,centre,radius)
    handles=[]
    if(sculpting){land.hud(c,drag);return}
    for(const obj of entries){
@@ -256,17 +263,10 @@ async function openNative(xyz,pin){
   showPage()
  }
  function compile(){
-  entries=[]
-  const sources=new Map(region.objects.map(o=>[o.uid,o]))
-  function include(obj,uid){
-   if(!obj)return
-   const pose=placedMatrix(obj,moves[uid])
-   if(!moves[uid]&&Math.max(Math.abs(pose[12]-centre[0]),Math.abs(pose[14]-centre[2]))>=radius)return
-   entries.push({...obj,uid,pose,box:sceneBounds(obj,pose)})
-  }
-  for(const obj of region.objects)include(obj,obj.uid)
-  for(const [id,m] of Object.entries(moves))if(m.copyOf)include(sources.get(m.copyOf),id)
-  const count=Object.keys(moves).length+sculpt.length
+  if(dirtyMoves())scheduleDraft(()=>editor3d.open&&dirtyMoves()?{moves,sculpt,navPlan}:null)
+  nav.invalidate()
+  entries=worldEntries(region,moves,centre[0],centre[2],radius)
+  const count=Object.keys(moves).length+sculpt.length+Number(JSON.stringify(navPlan)!==JSON.stringify(state.navPlan))
   $('brushCount').textContent=`Operacje · ${sculpt.length} / 2000`
   $('moveCount').textContent=`Zmiany · ${count}${dirtyMoves()?' · niezapisane':''}`
   $('nativeSave').disabled=!dirtyMoves()
@@ -285,7 +285,7 @@ async function openNative(xyz,pin){
   listObjects()
   render()
  }
- function snapshot(){return sculpting?sculpt.slice():{moves:structuredClone(moves),selected}}
+ function snapshot(){return sculpting?{sculpt:sculpt.slice(),navPlan}:{moves:structuredClone(moves),selected}}
  function applyChange(id,change){
   placing=null
   undo.push(snapshot())
@@ -303,7 +303,7 @@ async function openNative(xyz,pin){
   to.push(snapshot())
   const step=from.pop()
   if(sculpting){
-   sculpt=step
+   sculpt=step.sculpt;navPlan=step.navPlan
    view.sculpt(sculpt)
    land.clear();land.load()
    hoverTerrain(null)
@@ -340,24 +340,29 @@ async function openNative(xyz,pin){
  }
  function inspect(){
   const o=active()
-  $('turnAxis').querySelectorAll('option').forEach(el=>el.disabled=o?.kind==='npc'&&el.value!=='yaw')
-  if(o?.kind==='npc')$('turnAxis').value='yaw'
+  const upright=o?.kind==='npc'||o?.kind==='point'
+  $('turnAxis').querySelectorAll('option').forEach(el=>el.disabled=upright&&el.value!=='yaw')
+  if(upright)$('turnAxis').value='yaw'
+  if(o?.kind==='point'&&tool==='scale')setTool('move')
   if(!o){$('inspector').innerHTML='<h3>Wybierz obiekt</h3><p>Kliknij model na scenie albo wybierz nazwę z listy. Przeciągnij zaznaczony obiekt, aby przesunąć go w poziomie.</p>';return}
   const m=spec(o)
   const numeric=(key,title,val)=>input('native'+key,title,val,'type="number" step="any"')
-  const label=o.model.endsWith('.spt')?'SpeedTree · sylwetka poglądowa':o.kind==='grass'?'Kępa poglądowa':region.meshes[o.model]?o.model:'Znacznik zastępczy'
+  const label=o.kind==='point'?o.uid:o.model.endsWith('.spt')?'SpeedTree · sylwetka poglądowa':o.kind==='grass'?'Kępa poglądowa':region.meshes[o.model]?o.model:'Znacznik zastępczy'
   $('inspector').innerHTML=`<h3>${esc(o.name)}</h3><small>${esc(label)} · ${o.scatter?'siatka roślinności':type3d[o.kind]}</small>
    <div class="lineTools"><button id="focusObject">Zbliż</button><button id="placeObject" aria-pressed="${!!placing}">Ustaw kliknięciem</button></div>
    <div class="axes">${['X','Y','Z'].map((k,i)=>numeric(k,k+' · cm',m.xyz[i])).join('')}</div>
-   ${o.kind==='npc'?numeric('Yaw','Obrót Y · °',m.yaw):`<div class="axes">${numeric('Pitch','Obrót X °',m.pitch??0)}${numeric('Yaw','Obrót Y °',m.yaw)}${numeric('Roll','Obrót Z °',m.roll??0)}</div>`}
-   ${numeric('Scale','Skala ×',m.scale)}
+   ${upright?numeric('Yaw','Obrót Y · °',m.yaw):`<div class="axes">${numeric('Pitch','Obrót X °',m.pitch??0)}${numeric('Yaw','Obrót Y °',m.yaw)}${numeric('Roll','Obrót Z °',m.roll??0)}</div>`}
+   ${o.kind!=='point'?numeric('Scale','Skala ×',m.scale):`<p>${m.copyOf?
+    localText('Po zapisie wybierz ten GUID w rutynach NPC.','After saving, select this GUID in NPC routines.'):
+    localText('Przesunięcie zmieni cel wszystkich postaci używających punktu. Użyj kopii dla nowej rutyny.',
+     'Moving this point affects all NPCs using it. Use a copy for a new routine.')}</p>`}
    <div class="lineTools"><button id="nativeApply" class="primary">Zastosuj</button><button id="dropGround">Na teren</button>${o.copyable?'<button id="duplicateObject">Kopia</button>':''}</div>
    ${moves[o.uid]?`<button id="restoreObject">${m.copyOf?'Wycofaj kopię':'Przywróć oryginał'}</button>`:''}
    <div class="warning">Eksport zastępuje cały plik <b>${esc(o.path.split('/').pop())}</b></div>
    <details><summary>Dane warstwy</summary><small>${esc(o.path)}<br>${esc(o.model)}<br>${esc(o.uid)}</small></details>`
   function form(){
    const value=k=>$('native'+k).valueAsNumber
-   return {...m,xyz:['X','Y','Z'].map(value),yaw:value('Yaw'),pitch:$('nativePitch')?value('Pitch'):0,roll:$('nativeRoll')?value('Roll'):0,scale:value('Scale')}
+   return {...m,xyz:['X','Y','Z'].map(value),yaw:value('Yaw'),pitch:$('nativePitch')?value('Pitch'):0,roll:$('nativeRoll')?value('Roll'):0,scale:o.kind==='point'?1:value('Scale')}
   }
   function apply(){const value=form();if(checkMove(value))applyChange(o.uid,value)}
   $('nativeApply').onclick=apply
@@ -405,6 +410,7 @@ async function openNative(xyz,pin){
   camera.target=centre.slice()
   camera.distance=Math.min(4500,size*.75)
   view=worldView(canvas,result,camera)
+  nav.reset()
   cursor=null
   if(result.visual&&sculpt.length)view.sculpt(sculpt)
   land.clear();land.load()
@@ -414,6 +420,11 @@ async function openNative(xyz,pin){
   $('modelReport').innerHTML=missing.length?`<details><summary>Brak modeli · ${missing.length}</summary>
     <small>Studio nie znalazło siatki lub nie odczytało jej formatu. Obrys i znacznik pomagają ustalić pozycję. Sprawdź pliki _compiledMesh wybranego moda i kolejność paczek. Sam komunikat nie oznacza błędu w grze.</small>
     ${missing.map(k=>`<p><small>${esc(k)}</small></p>`).join('')}</details>`:''
+  const uncertain=[...new Set(region.objects.map(o=>o.path).filter(path=>state.sectors.layers[path]?.[0]==='unknown'))]
+  const fixed=[...new Set(region.scenery.map(([model])=>model))]
+  for(const [title,rows] of [[localText('Nieustalony sektor','Unknown sector'),uncertain],[localText('Modele tła bez edycji','Read-only scenery'),fixed]]){
+   if(rows.length)$('modelReport').insertAdjacentHTML('beforeend',`<details><summary>${title} · ${rows.length}</summary>${rows.map(n=>`<small>${esc(n)}</small>`).join('<br>')}</details>`)
+  }
   placing=null
   compile()
   if(first&&pin){
@@ -424,7 +435,9 @@ async function openNative(xyz,pin){
  }
  function cancelGesture(){
   if(drag?.painting||drag?.land){
-   sculpt=drag.before
+   if(drag.nav)nav.finish(true)
+   sculpt=drag.before.sculpt
+   navPlan=drag.before.navPlan
    view.sculpt(sculpt)
   }
   drag=placing=null
@@ -475,6 +488,7 @@ async function openNative(xyz,pin){
   }))
  }
  function setTool(mode){
+  if(mode==='scale'&&active()?.kind==='point')return worldMessage(localText('Punkt rutyny dopuszcza tylko przesunięcie i obrót wokół osi Y.','Routine points can only be moved and rotated around Y.'),true)
   tool=mode
   for(const b of editor3d.querySelectorAll('[data-tool]'))b.setAttribute('aria-pressed',String(b.dataset.tool===mode))
   $('turnAxis').hidden=mode!=='rotate'
@@ -493,14 +507,14 @@ async function openNative(xyz,pin){
  for(const key of ['scenery','plants','grass','rocks','markers']){
   $('show'+key[0].toUpperCase()+key.slice(1)).onchange=e=>{settings[key]=e.target.checked;render()}
  }
- $('showNav').onchange=render
+ $('showNav').onchange=()=>{$('navLegend').hidden=!$('showNav').checked;render()}
  $('checkHeight').onclick=()=>job(async()=>{
   const changed=entries.filter(o=>moves[o.uid])
   const messages=[]
   for(const obj of changed){
    const p=obj.pose.slice(12,15)
    const h=await heightAt(p[0],p[2])
-   if(h==null||!obj.box)messages.push(obj.name+' · brak danych')
+   if(h==null||(!obj.box&&obj.kind!=='point'))messages.push(obj.name+' · brak danych')
    else{
     const gap=Math.round((obj.static?p[1]:obj.box[0][1])-h)
     if(Math.abs(gap)>20)messages.push(obj.name+' · '+Math.abs(gap)+' cm '+(gap>0?'nad terenem':'pod terenem'))
@@ -512,7 +526,7 @@ async function openNative(xyz,pin){
  function saveWorld(meta){
   if(placing||drag)return worldMessage('Najpierw zakończ ustawianie obiektu lub anuluj je klawiszem Esc.',true)
   return job(async()=>{
-   init(await api('save',{meta,moves,sculpt}))
+   init(await api('save',{meta,moves,sculpt,navPlan}))
    if(current)await show(kind,current.key)
    else await first()
    compile()
@@ -530,6 +544,7 @@ async function openNative(xyz,pin){
   if(enabled&&!region?.visual)return worldMessage('Brak modelu terenu. Sama siatka kolizji nie wystarczy do edycji.',true)
   if(placing||drag)cancelGesture()
   sculpting=enabled
+  nav.show(enabled&&land.tab==='route')
   cursor=null
   ;[undo,redo]=enabled?terrainHistory:objectHistory
   editor3d.classList.toggle('sculpting',enabled)
@@ -544,7 +559,7 @@ async function openNative(xyz,pin){
  $('editTerrain').onclick=()=>setTerrain(true)
  $('editObjects').onclick=()=>setTerrain(false)
  function commitTerrain(before){
-  if(sculpt.length===before.length)return
+  if(sculpt.length===before.sculpt.length&&navPlan===before.navPlan)return
   undo.push(before)
   if(undo.length>historyLimit)undo.shift()
   redo.length=0
@@ -553,7 +568,7 @@ async function openNative(xyz,pin){
  }
  $('clearTerrain').onclick=()=>{
   if(!sculpt.length||!confirm('Przywrócić pierwotny grunt we wszystkich obszarach projektu?'))return
-  const before=sculpt
+  const before=snapshot()
   sculpt=[]
   view.sculpt(sculpt)
   land.clear();land.load()
@@ -582,12 +597,12 @@ async function openNative(xyz,pin){
   hoverTerrain(view.terrain(x,y))
   worldMessage(`Teren · ${Math.round(b.x)} / ${Math.round(b.y)} / ${Math.round(b.z)} cm`)
  }
- canvas.onpointerleave=()=>{if(sculpting)hoverTerrain(null)}
+ canvas.onpointerleave=()=>{if(sculpting){land.hover(null);hoverTerrain(null)}}
  canvas.oncontextmenu=e=>e.preventDefault()
  canvas.onwheel=e=>{
   e.preventDefault()
   if(loading||drag)return
-  if(e.altKey&&active()&&!placing){
+  if(e.altKey&&active()&&!placing&&active().kind!=='point'){
    const m=spec(active())
    m.scale=Math.min(5,Math.max(.1,Math.round((m.scale-Math.sign(e.deltaY)*.05)*100)/100))
    applyChange(selected,m)
@@ -622,7 +637,7 @@ async function openNative(xyz,pin){
   const hit=handle||shortcut?obj:left?view.pick(x,y,entries,selected,settings):null
   const move=obj&&hit===obj
   const mode=shortcut?(e.ctrlKey?'height':'rotate'):handle?.mode||tool
-  const turnAxis=shortcut||obj?.kind==='npc'?'yaw':$('turnAxis').value
+  const turnAxis=shortcut||obj?.kind==='npc'||obj?.kind==='point'?'yaw':$('turnAxis').value
   drag={x,y,button:e.button,hit,move,obj,handle,mode,turnAxis,turn:0,
     last:handle?Math.atan2(y-handle.y,x-handle.x):0,camera:structuredClone(camera),
     start:move?view.plane(x,y,obj.pose[13]):null,initial:move?spec(obj):null}
@@ -630,9 +645,14 @@ async function openNative(xyz,pin){
  }
  canvas.onpointermove=e=>{
   if(loading||!view)return
+  if(drag?.nav)return nav.stamp(view.terrain(e.offsetX,e.offsetY))
   if(drag?.painting)return paint(e.offsetX,e.offsetY)
   if(drag?.land)return land.drag(drag,e.offsetX,e.offsetY,camera.distance/canvas.clientHeight)
-  if(sculpting&&!drag)return hoverTerrain(view.terrain(e.offsetX,e.offsetY))
+  if(sculpting&&!drag){
+   const hit=view.faceAt(e.offsetX,e.offsetY)
+   land.hover(hit)
+   return hoverTerrain(hit?.point)
+  }
   if(!drag){
    if(placing)placePreview(e.offsetX,e.offsetY)
    return
@@ -668,6 +688,7 @@ async function openNative(xyz,pin){
  canvas.onpointerup=e=>{
   if(!drag)return
   const last=drag;drag=null
+  if(last.nav)return nav.finish()
   if(last.land){land.up(last);if(last.paintSet)commitTerrain(last.before);render();return}
   if(last.painting)return commitTerrain(last.before)
   if(sculpting)return

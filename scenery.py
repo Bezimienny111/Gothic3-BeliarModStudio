@@ -8,9 +8,74 @@ import zlib
 
 import numpy as np
 
-from formats import check, u32
+from formats import check, genome, u32
 from native import guid, properties
-from worldedit import DynamicLayer, box, matrix, orientation, rotation, set_bounds, union
+from worldedit import DynamicLayer, IDENTITY, box, matrix, orientation, rotation, set_bounds, transform, union
+
+
+def static_box(component,names):
+    """One enabled static Box in CP 1.75. Unsupported shapes stay unknown."""
+    def payload(block,kind):
+        check(names[int.from_bytes(block[6:8],'little')]==kind,'Collision class')
+        props = properties(block,names.__getitem__)
+        for field in ('DisableCollision','DisableResponse'):
+            check(props[field][1]==b'\0','Disabled collision')
+        check(props['Group'][1]==struct.pack('<HI',1,1),'Non-static collision')
+        return props,block[25+sum(10+len(v[1]) for v in props.values()):]
+
+    _,data = payload(component,'eCCollisionShape_PS')
+    check(data[:6]==struct.pack('<HI',63,1),'Unsupported collision group')
+    props,body = payload(data[6:],'eCCollisionShape')
+    check(props['ShapeType'][1]==struct.pack('<HI',1,3) and
+          props['ShapeAABBAdaptMode'][1]==struct.pack('<HI',1,0) and
+          props['IsLazyGenerated'][1]==b'\0','Unsupported collision shape')
+    check(len(body)==100 and body[:2]==b'J\0' and body[62:64]==b'\1\0' and body[88:]==bytes(12),
+          'Unsupported box version or offset')
+    values = np.frombuffer(body,'<f4',15,2).astype(float)
+    centre,extent,axes = values[:3],values[3:6],values[6:].reshape(3,3)
+    check(np.isfinite(values).all() and (extent>0).all() and
+          np.allclose(axes @ axes.T,np.eye(3),atol=.0001),'Invalid collision axes')
+    half = extent @ np.abs(axes)
+    check(np.allclose([centre-half,centre+half],box(body,64),atol=.02,rtol=0),'Inconsistent collision bounds')
+    return centre,extent[:,None]*axes
+
+
+def collision_box(world,uid):
+    """Read the selected entity only. Return the centre and half axes in world cm."""
+    if world is None:
+        return None
+    move = world.moves.get(uid,{})
+    obj = world.objects.get(move.get('copyOf',uid))
+    if not obj or obj[1]<0:
+        return None
+    path,index = obj[:2]
+    layer = world.layers[path]
+    if not layer.static:
+        return None
+    raw,at = layer.raw,layer.offsets[index]
+    try:
+        names = genome(raw)[1]
+        pos = at+257
+        boxes = []
+        for _ in range(u32(raw,at+251)):
+            end = pos+19+u32(raw,pos+15)
+            if end>layer.starts[index+1]:
+                return None
+            if names[int.from_bytes(raw[pos+6:pos+8],'little')]=='eCCollisionShape_PS':
+                boxes.append(static_box(raw[pos:end],names))
+            pos = end+6
+        if len(boxes)!=1 or pos-2!=layer.starts[index+1]:
+            return None
+        centre,axes = boxes[0]
+        pose = matrix(raw,at)
+        if move:
+            pose,_ = transform(pose,move)
+        axes = axes @ pose[:3,:3]
+        if not np.isfinite(pose).all() or abs(np.linalg.det(axes))<1e-8:
+            return None
+        return centre @ pose[:3,:3]+pose[3,:3],axes
+    except (ValueError,KeyError,IndexError,struct.error):
+        return None
 
 
 def category(model):
@@ -54,33 +119,46 @@ class StaticLayer(DynamicLayer):
             if pos >= 0:
                 self.grid = BrushGrid(raw, names, pos)
 
+    def visual(self, names, i, shadows_only=False):
+        raw = self.raw
+        p = self.offsets[i]
+        model = ''
+        pos = p+257
+        allowed = True
+        for _ in range(min(100, u32(raw, p+251))):
+            if raw[pos:pos+6] != b'\1\0\1\1\0\1':
+                break
+            kind = names[int.from_bytes(raw[pos+6:pos+8], 'little')]
+            size = u32(raw, pos+15)+19
+            if kind in ('eCVisualMeshStatic_PS','eCSpeedTree_PS'):
+                fields = properties(raw[pos:pos+size], names.__getitem__)
+                if 'ResourceFilePath' in fields:
+                    index = int.from_bytes(fields['ResourceFilePath'][1], 'little')
+                    model = Path(names[index]).name.lower()
+            elif kind == 'gCInteraction_PS' and shadows_only:
+                # Mixed mod layers can store interactive props beside static scenery.
+                return '', False
+            elif kind == 'eCIlluminated_PS' and shadows_only:
+                fields = properties(raw[pos:pos+size], names.__getitem__)
+                if 'CastShadows' in fields and fields['CastShadows'][1] == b'\0':
+                    return '', False
+            elif kind not in ('eCIlluminated_PS', 'eCCollisionShape_PS'):
+                allowed = False
+            pos += size+6
+        return model, allowed and pos-2 == self.starts[i+1] and raw[p:p+64] == raw[p+64:p+128]
+
     def roots(self, names, scenery):
         raw = self.raw
         for i, p in enumerate(self.offsets):
             if not i or i in self.children:
                 continue
-            model = ''
-            pos = p+257
-            allowed = True
-            for _ in range(min(100, u32(raw, p+251))):
-                if raw[pos:pos+6] != b'\1\0\1\1\0\1':
-                    break
-                kind = names[int.from_bytes(raw[pos+6:pos+8], 'little')]
-                size = u32(raw, pos+15)+19
-                if kind in ('eCVisualMeshStatic_PS','eCSpeedTree_PS'):
-                    fields = properties(raw[pos:pos+size], names.__getitem__)
-                    if 'ResourceFilePath' in fields:
-                        index = int.from_bytes(fields['ResourceFilePath'][1], 'little')
-                        model = Path(names[index]).name.lower()
-                elif kind not in ('eCIlluminated_PS', 'eCCollisionShape_PS'):
-                    allowed = False
-                pos += size+6
+            model, allowed = self.visual(names,i)
             if not model.endswith(('.spt','.xcmsh','.xlmsh')):
                 continue
             m = struct.unpack_from('<16f', raw, p)
             if not all(abs(v) < 1000000 for v in m):
                 continue
-            if not allowed or pos-2 != self.starts[i+1] or raw[p:p+64] != raw[p+64:p+128]:
+            if not allowed:
                 scenery.append((model, m))
                 continue
             name = names[int.from_bytes(raw[p-2:p], 'little')] or Path(model).stem
@@ -111,6 +189,46 @@ class StaticLayer(DynamicLayer):
                 p = self.offsets[i]
                 set_bounds(data, p, union(bounds, box(data, p+128)), True)
         return data
+
+
+class RoutineLayer(StaticLayer):
+    """Unattached Stand and Guard helpers in SHyb nodes share the static hierarchy."""
+    # These records have disabled visual bounds. Keep their sentinel bytes unchanged.
+    place = staticmethod(DynamicLayer.place)
+
+    def helpers(self,names):
+        raw = self.raw
+        if raw[152:216]!=IDENTITY:
+            return
+        for i,p in enumerate(self.offsets):
+            if self.parent.get(i)!=0 or i in self.children or u32(raw,p+251)!=2:
+                continue
+            name = names[int.from_bytes(raw[p-2:p],'little')]
+            if name not in ('Stand','Guard') or raw[p:p+64]!=raw[p+64:p+128]:
+                continue
+            if box(raw,p-127)[0,0]<3e38 or box(raw,p-127)[1,0]>-3e38:
+                continue
+            a = p+257
+            b = a+25+u32(raw,a+15)
+            end = self.starts[i+1]
+            if (b+25>end or b+23+u32(raw,b+15)!=end or
+                    names[int.from_bytes(raw[a+6:a+8],'little')]!='gCAIHelper_FreePoint_PS' or
+                    names[int.from_bytes(raw[b+6:b+8],'little')]!='gCInteraction_PS'):
+                continue
+            if properties(raw[a:b-6],names.__getitem__):
+                continue
+            props = properties(raw[b:end-4],names.__getitem__)
+            if any(props[k][1]!=b'\1\0\0' for k in ('Owner','User','AnchorPoint','Spell')):
+                continue
+            if any(names[int.from_bytes(props[k][1],'little')] for k in ('ScriptUseFunc','EnterROIScript','ExitROIScript')):
+                continue
+            if props['UseType'][1]!=struct.pack('<HI',1,94 if name=='Stand' else 95):
+                continue
+            m = struct.unpack_from('<16f',raw,p)
+            if m[3:12:4]!=(0,0,0) or not abs(m[15]-1)<=1e-5 or not all(abs(v)<1000000 for v in m):
+                continue
+            xyz = [round(v,3) for v in m[12:15]]
+            yield guid(raw[p-39:p-23]),(i,name,xyz,'','point',True)
 
 
 PLANT = struct.Struct('<HH3f4f2fI')

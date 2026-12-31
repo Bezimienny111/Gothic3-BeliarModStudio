@@ -24,9 +24,11 @@ function frameModel(o){
  const size=box[1].map((v,i)=>v-box[0][i])
  return {target:box[0].map((v,i)=>(v+box[1][i])/2),distance:Math.max(15,Math.hypot(...size)*1.24),size}
 }
-function openLibrary(region,centre,insert){
+async function openLibrary(region,centre,insert){
+ const t=localText
+ let prefs=await api('assets')
  const dialog=$('library3d')
- const categories=['building','tree','bush','rock','grass','decor','item']
+ const categories=['building','tree','bush','rock','grass','decor','item','point']
  const items=region.palette.map(([uid,name,model,kind,near,distance])=>{
   const label=assetTitle(name,kind,model)
   return {uid,name,kind,model,near,distance,label,filter:low([name,label,model,type3d[kind]].join(' '))}
@@ -38,6 +40,7 @@ function openLibrary(region,centre,insert){
  <input id="assetQuery" type="search" aria-label="Szukaj w katalogu" placeholder="Chata, beczka, It_Apple…">
  <select id="assetKind" aria-label="Rodzaj wzorca"><option value="">Wszystkie typy</option>${categories.map(k=>`<option value="${k}">${type3d[k]}</option>`).join('')}</select>
  <label><input id="assetLocal" type="checkbox"> Tylko w okolicy</label></div>
+ <select id="assetGroup"><option value="">${t('Cały katalog','All models')}</option><option value="stars">★ ${t('Ulubione','Favorites')}</option><option value="recent">${t('Ostatnio używane','Recent')}</option></select>
  <div id="assetGrid"></div>
  <div class="catalogFoot"><small id="assetCount"></small><button id="assetPrev">←</button><button id="assetNext">→</button></div></section>
  <section class="catalogRight"><canvas id="assetCanvas" aria-label="Obracany podgląd modelu"></canvas>
@@ -45,6 +48,11 @@ function openLibrary(region,centre,insert){
  <div id="assetInfo" aria-live="polite"></div>
  <div class="lineTools"><button class="primary" id="assetPlace" disabled>Wskaż miejsce</button><button id="assetCenter" disabled>Na środku</button></div></section></div>`
  dialog.showModal()
+ if(!insert){
+  $('assetPlace').parentElement.hidden=true
+  $('closeLibrary').textContent=t('Zamknij','Close')
+  $('assetLocal').parentElement.hidden=true
+ }
  const canvas=$('assetCanvas'),camera={yaw:32,pitch:25},settings={scenery:true,rocks:true,plants:true,grass:true,markers:true}
  let renderer,current,drag,page=0,revision=0
  const perPage=9
@@ -66,14 +74,27 @@ function openLibrary(region,centre,insert){
   const simplified=row.model.endsWith('.spt')||row.kind==='grass'
   const warning=sectorWarning(current,centre)?'Poza sektorem wzorca. Obiekt może znikać. Poszukaj lokalnego odpowiednika.':''
   const dimensions=frame.size?.map(v=>(v/100).toLocaleString('pl-PL',{maximumFractionDigits:2})).join(' × ')
-  $('assetInfo').innerHTML=`<h3>${esc(row.label)}</h3><small>${esc(row.name)}</small>
-   <p>${type3d[row.kind]} · ${row.distance} m od środka${dimensions?`<br>Obrys X × Y × Z · ${dimensions} m`:''}</p>
+  const key=row.model||row.name
+  $('assetInfo').innerHTML=`<h3>${esc(row.label)}<button id="assetStar" aria-pressed="${prefs.stars.includes(key)}" title="${t('Ulubione','Favorites')}">★</button></h3><small>${esc(row.name)}</small>
+   <p>${type3d[row.kind]} · ${insert?row.distance+' m '+t('od środka','from centre'):esc(row.model)}${dimensions?`<br>Obrys X × Y × Z · ${dimensions} m`:''}</p>
    <small>${esc(current.path.split('/').pop())}</small>
-   ${simplified?'<small>Sylwetka poglądowa. Gra użyje oryginalnego modelu.</small>':!row.mesh?'<p class="warning">Brak siatki. Widać znacznik zastępczy.</p>':''}
+   ${row.kind==='point'?t('Fioletowy znacznik wskazuje miejsce dla NPC. Po zapisie przypisz punkt w rutynach postaci.',
+    'The violet marker shows an NPC position. After saving, assign it in the NPC routine editor.'):
+    simplified?'<small>Sylwetka poglądowa. Gra użyje oryginalnego modelu.</small>':!row.mesh?'<p class="warning">Brak siatki. Widać znacznik zastępczy.</p>':''}
    ${warning?`<p class="warning">${warning}</p>`:''}`
+  $('assetStar').onclick=async e=>{
+   const button=e.currentTarget
+   prefs=await api('assets',{group:'stars',name:key,add:!prefs.stars.includes(key)})
+   button.setAttribute('aria-pressed',String(prefs.stars.includes(key)))
+   if($('assetGroup')?.value==='stars')refresh()
+  }
+  if(!insert)return
   for(const [id,place] of [['assetPlace',true],['assetCenter',false]]){
    $(id).disabled=false
-   $(id).onclick=()=>{close();insert(row.obj,row.mesh,place)}
+   $(id).onclick=()=>{
+    api('assets',{group:'recent',name:key}).catch(e=>notice(e.message))
+    close();insert(row.obj,row.mesh,place)
+   }
   }
  }
  async function refresh(){
@@ -84,7 +105,9 @@ function openLibrary(region,centre,insert){
   renderer=worldView(canvas,{meshes:{},scenery:[]},Object.assign(camera,{target:[0,0,0],distance:300}))
   renderer.draw([],null,settings)
   const q=low($('assetQuery').value.trim()).split(/\s+/),kind=$('assetKind').value
-  const rows=items.filter(o=>(!kind||kind===o.kind)&&(!$('assetLocal').checked||o.near)&&q.every(t=>o.filter.includes(t)))
+  const group=prefs[$('assetGroup').value]
+  const rows=items.filter(o=>(!kind||kind===o.kind)&&(!$('assetLocal').checked||o.near)&&q.every(t=>o.filter.includes(t))&&(!group||group.includes(o.model||o.name)))
+  if(group)rows.sort((a,b)=>group.indexOf(a.model||a.name)-group.indexOf(b.model||b.name))
   const start=page*perPage,visible=rows.slice(start,start+perPage).map(row=>({...row}))
   $('assetPrev').disabled=!page
   $('assetNext').disabled=start+perPage>=rows.length
@@ -138,7 +161,7 @@ function openLibrary(region,centre,insert){
   camera.distance=Math.max(6,Math.min(100000,camera.distance*Math.exp(e.deltaY*.0012)))
   draw()
  }
- $('assetQuery').oninput=$('assetKind').onchange=$('assetLocal').onchange=()=>{page=0;refresh()}
+ $('assetGroup').onchange=$('assetQuery').oninput=$('assetKind').onchange=$('assetLocal').onchange=()=>{page=0;refresh()}
  $('assetPrev').onclick=()=>{page--;refresh()}
  $('assetNext').onclick=()=>{page++;refresh()}
  refresh()

@@ -92,7 +92,7 @@ def replace_component(data, start, at, original, block):
     data[at:at+len(original)] = block
 
 
-def read_actor(raw, start, names):
+def read_actor(raw, start, names, *, components=COMPONENTS):
     pos = start+257
     result = {}
     for _ in range(min(128, u32(raw, start+251))):
@@ -100,7 +100,7 @@ def read_actor(raw, start, names):
             break
         name = names[struct.unpack_from('<H', raw, pos+6)[0]]
         size = u32(raw, pos+15)+19
-        if name in COMPONENTS:
+        if name in components:
             result[name] = pos
         pos += size+6
     return result

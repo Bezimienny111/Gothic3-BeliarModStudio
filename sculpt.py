@@ -212,26 +212,39 @@ def collision_mesh(raw, actions, bounds, touched, dll):
     return bytes(out)
 
 
-def cells(catalog, actions):
-    if not hasattr(catalog, 'meshes'):
-        catalog.meshes = MeshLibrary(catalog)
-    lib = catalog.meshes
+def affected_cells(lib, actions):
     for lo, hi, name in lib.landscape_cells():
         nearby = [b for b in actions if b.get('cell') == name or
                   (b['mode'] not in ('mesh', 'image') and lo[0]-b['radius'] <= b['x'] <= hi[0]+b['radius']
                    and lo[2]-b['radius'] <= b['z'] <= hi[2]+b['radius'])]
         if nearby:
-            physical = name[:-6]+'.xnvmsh'
-            check(physical in lib.files, 'Brak kolizji dla '+name)
-            yield [(lib.files[k][1][0], lib.read(k)) for k in (name, physical)], nearby
+            yield name, nearby
+
+
+def cells(catalog, actions):
+    if not hasattr(catalog, 'meshes'):
+        catalog.meshes = MeshLibrary(catalog)
+    lib = catalog.meshes
+    for name, nearby in affected_cells(lib, actions):
+        physical = name[:-6]+'.xnvmsh'
+        check(physical in lib.files, 'Brak kolizji dla '+name)
+        yield [(lib.resource_path(k), lib.read(k)) for k in (name, physical)], nearby
 
 
 def sources(catalog, actions):
-    return {path: hashlib.sha256(raw).hexdigest()
-            for pair, _ in cells(catalog, actions) for path, raw in pair}
+    from terrain_checks import edited_lightmaps
+    result = {path: hashlib.sha256(raw).hexdigest()
+              for pair, _ in cells(catalog, actions) for path, raw in pair}
+    for path, raw in edited_lightmaps(catalog, actions).items():
+        result[path] = hashlib.sha256(raw).hexdigest()
+    return result
 
 
-def export(catalog, actions):
+def export(catalog, actions, original_sources=None):
+    if original_sources:
+        for path, digest in sources(catalog, actions).items():
+            check(path not in original_sources or original_sources[path] == digest,
+                  'Zmieniona siatka źródłowa. Przywróć wersję z projektu · '+path)
     files = {}
     custom = {b['name'] for b in actions if b['mode'] == 'image'}
     pending = {b['cell'] for b in actions if b['mode'] == 'mesh'}

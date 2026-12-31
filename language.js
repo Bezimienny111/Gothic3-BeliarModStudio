@@ -1,5 +1,48 @@
 'use strict'
 const englishLabels=new Map(`Projekt|Project
+Punkty rutyn NPC|NPC routine points
+Punkt rutyny dopuszcza tylko przesunięcie i obrót wokół osi Y.|Routine points can only be moved and rotated around Y.
+Przed wycofaniem kopii zmień punkt rutyny|Reassign the routine point before removing this copy
+Niepełny plik TSV z Ardei lub przekroczony limit 1 MiB.|Incomplete Ardea TSV or file larger than 1 MiB.
+Wybierz nagranie zadania w Ardei z BELIAR_ARDEA_TRACE.|Choose the Ardea quest recording from BELIAR_ARDEA_TRACE.
+Brak pomiarów bohatera. Sprawdź, czy wczytano świat gry.|No player samples. Check that the game world loaded.
+Uszkodzony wiersz nagrania z Ardei.|Invalid row in the Ardea recording.
+Niespójna numeracja lub czas próbek z Ardei.|Inconsistent Ardea sample numbers or timestamps.
+Nieprawidłowy stan zadania lub bohatera w nagraniu.|Invalid quest or hero state in the recording.
+Niespójne flagi dialogu w nagraniu.|Inconsistent dialogue flags in the recording.
+Dwie aktywne kwestie w jednej próbce.|Two current dialogue entries in a single sample.
+Podaj nazwę NPC i wybierz odcinek rutyny.|Select a named NPC and a routine leg.
+Wybierz nagranie przed podaniem ID postaci.|Select a recording before specifying an actor ID.
+Nie udało się wskazać jednej postaci. Sprawdź nazwę NPC i aktywne warstwy świata.|Could not identify a single NPC. Check the name and active world layers.
+Wybierz postać z nawigacją inną niż bohater.|Select a non-player NPC with navigation.
+Sprawdź, czy tylko jedna rutyna ma nazwę wskazaną jako aktywna.|Check that the active routine name identifies exactly one routine.
+Brakuje punktu rutyny w świecie. Wybierz inny odcinek lub sprawdź warstwy moda.|Missing routine point in the world. Try another leg or check mod layers.
+Wybierz różne punkty rutyny oddalone o co najmniej 1 m.|Choose distinct routine points at least 1 m apart.
+Punkt rutyny jest zablokowany lub przesunięty poza strefę. Sprawdź go na mapie.|Blocked or displaced routine endpoint. Check it on the map.
+Wybierz odcinek do 1 km przechodzący przez istniejącą ścieżkę między strefami.|Choose a route up to 1 km crossing an existing path between zones.
+Powrót prowadzi przez inne ścieżki lub strefy. Wybierz inny odcinek do porównania.|The return route uses different paths or zones. Choose another leg for comparison.
+Symulacja pomija punkt kontrolny. Sprawdź piętro i szerokość przejścia.|The simulation misses a checkpoint. Check the floor and path width.
+ID postaci w nagraniu CP jest inne. Sprawdź nazwę NPC i wersję świata.|CP actor ID mismatch. Check the selected NPC and world version.
+Narzędzia|Tools
+Anulowano wczytywanie.|Indexing cancelled.
+Wyłączony sektor|Disabled sector
+Odwrócona ściana.|Flipped face.
+Zmienione źródła. Porównaj instalację i otwórz właściwy profil.|Source files changed. Compare installations and open the correct profile.
+Nieustalony stan sektora|Unknown sector status
+Najpierw zapisz zmiany terenu, modeli CStat lub wyposażenia w projekcie.|Save terrain, CStat or furniture edits to the project first.
+Brak zmian wpływających na światło. Wybierz teren, model CStat lub wyposażenie z aktywnym cieniem statycznym.|No edits affect lighting. Choose terrain, a CStat model or furniture with static shadows enabled.
+Brak statycznych świateł punktowych.|No static point lights.
+Brak wierzchołków terenu w promieniu 10 m. Wskaż punkt na gruncie.|No terrain vertices within 10 m. Select a point on the ground.
+Podaj współrzędne XYZ w centymetrach.|Enter XYZ coordinates in centimetres.
+brak jednoznacznego źródła|missing or ambiguous source
+niejednoznaczna alfa|ambiguous alpha
+Brakujące nazwy warstw|Missing layer names
+Indeks warstwy wykracza poza tabelę nazw w pliku SECDAT.|A layer index points outside the SECDAT name table.
+Studio zachowuje poprawne powiązania. Warstwa bez nazwy może pozostać widoczna po wyłączeniu sektora.|Studio keeps valid references. An unnamed layer may remain visible after its sector is disabled.
+W Narzędziach otwórz Sektory i sprawdź typ warstwy oraz indeks. Porównaj SECDAT z oryginałem moda przed zmianą kolejności ładowania.|Open Sectors in Tools and check the layer type and index. Compare the SECDAT file with the original mod before changing the load order.
+Cała warstwa|Entire layer
+Cała siatka|Entire mesh
+Za mało miejsca na dysku.|Not enough free disk space.
 Skąd zdobyć?|Where to find it?
 Pozostałe właściwości|Other properties
 Położenie w świecie|World position
@@ -63,7 +106,122 @@ Bez zmiany wysokości. Zwiększ promień, aby objąć więcej wierzchołków.|He
 Pokaż|Show
 Zaznacz|Select
 Podaj nowe ID projektu. Kopia zachowa również zadania, dialogi i inne zmiany.|Enter a new project ID. The copy keeps quests, dialogues and all other changes.
-Zmieniono grunt i kolizje. Sprawdź w grze przejścia NPC i wysokość fundamentów. Obiekty i sieć AI pozostają na swoich pozycjach.|Terrain and collisions changed. Check NPC routes and foundations in game. Objects and the AI network stay in their original positions.
+Zmieniono grunt i kolizje. Sprawdź w grze przejścia NPC i wysokość fundamentów.|Terrain and collisions changed. Check NPC routes and foundations in game.
+Sieć AI gry pozostaje bez zmian.|The game AI network stays unchanged.
+Zmiana dotyczy tylko tego wariantu sektora. Po zmianie kontroli nad miastem sprawdź pozostałe warianty.|The change affects only this sector variant. Check the other variants when control of the town changes.
+Obiekt jest teraz w innej warstwie świata. Przywróć ustawienia sektorów i modów projektu.|The object is now in a different world layer. Restore the project's sector and mod settings.
+Sprawdź ścieżki przecinające utracone przejścia|Check paths crossing lost walkable areas
+Pominięto korektę wysokości ścieżek. Porównaj końce w .node i XNAV|Path height updates skipped. Compare endpoints in .node and XNAV
+niewczytane modele w analizowanym obszarze|missing models in the analyzed area
+niewczytane modele przeszkód|missing obstacle models
+brak zmian w obsługiwanych strefach i ścieżkach.|no changes to supported zones and paths.
+maska nie zmieniła dostępnego terenu w strefach gry.|the mask did not change walkable ground within game zones.
+Różne wersje zastępowanych warstw świata|Multiple versions of replaced world layers
+Powtórzona warstwa świata|Duplicate world layer
+Brak jednoznacznego dopasowania gry i siatki NPC w viewer.log.|No unique match for the game and NPC mesh in viewer.log.
+Brak aktywnego stringtable.bin. Sprawdź teksty w grze.|No active stringtable.bin. Check text in game.
+Brak aktywnego compiledinfos_G3_World_01.bin. Sprawdź dialogi w grze.|No active compiledinfos_G3_World_01.bin. Check dialogue in game.
+Dialogi źródłowe poza aktywną tabelą BIN. Sprawdź wersje Infos i Projects_compiled.|Source dialogues missing from the active BIN. Check the Infos and Projects_compiled versions.
+konflikt alternatywnego balansu|alternative balancing conflict
+brak jednoznacznego GUID umiejętności|unknown or ambiguous skill GUID
+nieznane pole|unknown field
+liczba poza zakresem|number outside the supported range
+nieznana wersja dialogu|unsupported dialogue version
+powtórzona nazwa|duplicate name
+Wybierz dwa różne dzienniki Adanosa.|Select two different Adanos logs.
+Projekt nie zawiera zmian terenu.|Project contains no terrain edits.
+Brak jednoznacznego dopasowania siatki NPC dla tej instalacji|No unique NPC mesh for this installation
+Brak dziennika. Wybierz istniejący plik viewer.log.|Log missing. Select an existing viewer.log.
+Dziennik przekracza 16 MiB. Wybierz krótszą sesję.|Log exceeds 16 MiB. Select a shorter session.
+Brak ścieżki gry w ostatniej sesji. Wybierz dziennik z wczytanym światem.|Game path missing in the last session. Choose a log from a loaded world.
+Dziennik dotyczy innej instalacji. Sprawdź profil gry.|The log is for a different installation. Check your game profile.
+Brak wyniku nawigacji NPC. Wybierz sesję, w której zakończono wczytywanie świata.|NPC navigation results missing. Choose a session that finished loading the world.
+Inny katalog pamięci. Sprawdź LOCALAPPDATA dla tej sesji.|Different cache directory. Check LOCALAPPDATA for this session.
+Nieznany tryb nawigacji NPC. Sprawdź wersję Adanosa.|Unknown NPC navigation mode. Check your Adanos version.
+Nie można odczytać pamięci. Sprawdź pliki BIN.|Cannot read the cache. Check the BIN files.
+Pasuje kilka siatek NPC. Wybierz sesję z jednoznacznym wynikiem.|Multiple NPC meshes match. Choose a session with a unique match.
+Brak pasującej siatki NPC. Sprawdź pliki BIN tej sesji.|No matching NPC mesh. Check this session's BIN files.
+Wybierz najpierw starszy dziennik.|Select the older log first.
+Wersje Adanosa są różne lub nieznane.|Adanos engine versions differ or are unknown.
+Brak porównywalnej siatki w obszarze zmian.|No comparable grid at project edits.
+GUID kopii już istnieje w świecie. Sprawdź, czy projekt jest już zainstalowany. Do edycji wybierz źródła sprzed wdrożenia.|The copy GUID already exists in the world. Check whether the project is already installed. Use the original sources for editing.
+Brak dostępnej powierzchni w pobliżu.|No nearby walkable surface.
+Brak kafli NPC w pobliżu A i B.|No NPC tiles near A and B.
+Wybierz dwa różne punkty w odległości do 200 m.|Use two different points within 200 m.
+Sprawdzanie trasy wymaga wspólnej pamięci Adanosa w formacie v5.|Route checks require a shared Adanos v5 cache.
+Studio nie przelicza zapisanego oświetlenia. Sprawdź cienie po zmianie terenu.|Studio does not rebake lighting. Inspect shadows after terrain edits.
+Nowe otwarte krawędzie. Sprawdź szczeliny przy współrzędnych XYZ|New open edges. Check for gaps at XYZ coordinates
+błąd odczytu archiwum oświetlenia.|could not read the lighting archive.
+brak jednoznacznego pliku oświetlenia|no unique lightmap file
+nieznany format lub niezgodny model|unsupported format or wrong model
+niezgodność z modelem źródłowym|source mesh mismatch
+niezgodność z eksportowaną siatką.|exported mesh mismatch.
+różne liczby wierzchołków. Sprawdź podział siatki i materiały|vertex counts differ. Check the mesh subdivision and materials
+sprawdź kolejność wierzchołków po przebudowie|verify vertex order after rebuilding
+Maski NavMesh pozostają w Studio.|NavMesh masks stay in Studio.
+wyłączony eksport połączeń A–B.|A–B link export is disabled.
+wejście poza granicą strefy. Przesuń A lub B bliżej krawędzi.|portal outside zone boundary. Move A or B closer to the edge.
+strefy nakładają się. Przesuń punkt.|overlapping zones. Move the endpoint.
+przesuń punkt głębiej do wnętrza strefy.|move the endpoint further inside the zone.
+brak miejsca na strefę. Przesuń B na otwarty teren.|no room for a zone. Move B onto open ground.
+mniej niż 10 cm do krawędzi przed lub po uproszczeniu Recast. Przesuń B w głąb dostępnego terenu.|less than 10 cm to the edge before or after Recast simplification. Move B further onto walkable ground.
+Promień dostępny / wymagany|Available / required radius
+nierówny teren. Przesuń B na bardziej płaski grunt.|uneven landing. Move B onto flatter ground.
+trasa wielokrotnie przecina granicę strefy. Podziel ją na krótsze połączenia.|route crosses a zone repeatedly. Split it into shorter links.
+punkt poza siatką. Sprawdź piętro i zaznacz punkt ponownie na aktualnym terenie.|endpoint off mesh. Check the floor and pick the point again on the current terrain.
+ustaw A w istniejącej strefie AI. Włącz widok sieci AI.|start A inside an existing AI zone.
+oba punkty leżą w jednej strefie. Wybierz cel poza jej granicą.|both endpoints already belong to the same zone.
+brak wzorca ścieżki w warstwie startowej. Wybierz inną strefę początkową.|missing path template in the starting layer.
+to połączenie już jest na liście.|duplicate connection.
+strefy są już połączone w grze.|zones already connected.
+maska przecina ścieżkę poza obsługiwaną blokadą. Sprawdź przebieg i końce w .node i XNAV|the mask crosses a path outside the supported exclusion area. Check the route and endpoints in .node and XNAV
+Dojście w strefie różni się od Recast. Sprawdź przeszkody lub przesuń punkt.|Zone approach differs from Recast. Check obstacles or move the endpoint.
+Brak ciągłego połączenia stref. Sprawdź oba punkty i warstwy nawigacji.|No continuous path between zones. Check both endpoints and the navigation layers.
+Punkt leży ponad 100 m od strefy ruchu. Wybierz bliższe miejsce.|An endpoint is over 100 m from a navigation zone. Choose a closer point.
+Nie znaleziono przejścia wewnątrz strefy.|No route found within the zone.
+blokada odcina przejście w strefie.|an exclusion cuts off the route inside the zone.
+Sprawdź blokady w strefie. Przesuń koniec ścieżki tak, aby dojście i wejście były po tej samej stronie blokady.|Check the zone exclusions. Move the endpoint so the approach and portal are on the same side of the exclusion.
+nie znaleziono obejścia na ścieżce. Sprawdź szerokość i wysokość przeszkody.|no detour found within the path. Check path width and obstacle height.
+niezgodny promień nowej ścieżki.|new path radius mismatch.
+Brak wysokości obiektu. Sprawdź poziom przejścia w 3D.|Object height unknown. Check the crossing level in 3D.
+Brak promienia ścieżki. Sprawdź warstwę .node.|Missing path radius. Check the .node layer.
+Brak koła NegCircle dla tego obiektu. Sprawdź projekt i warstwę XNAV.|No NegCircle for this object. Check the project and XNAV layer.
+Obiekt ma dwa koła NegCircle. Podaj ręcznie środek i promień jednego koła.|This object has two NegCircle disks. Enter the centre and radius of one disk manually.
+wymagany odstęp 0–120 cm przy włączonym omijaniu przeszkód.|clearance must be 0–120 cm with obstacle avoidance enabled.
+Nowe połączenia pomijają istniejące przeszkody kołowe. Włącz „Obiekty i pnie drzew”.|New links skip existing circular obstacles. Enable “Objects and tree trunks”.
+Po zmianie wysokości ścieżek pozostaną stare przypisania przeszkód. Włącz „Obiekty i pnie drzew”.|Path height changes will keep old obstacle assignments. Enable “Objects and tree trunks”.
+Przed edycją XNAV różnił się od obliczeń. Zachowano zapis. Sprawdź trasę w obu kierunkach.|XNAV differed from the calculation before editing. Original setting kept. Check the route both ways.
+niezgodne przypisania istniejącej przeszkody|unexpected changes to existing obstacle assignments
+Brak dopasowania obiektu w edytorze. Sprawdź poziom przejścia i warstwy świata.|No matching object in the editor. Check the crossing level and world layers.
+zmieniony promień istniejącej ścieżki.|an existing path radius changed.
+Porównaj trasę z przeszkodami kołowymi i bez nich.|Compare routes with and without circular obstacles.
+Po dodaniu promienia NPC symulacja nie prowadzi już planowaną trasą. Odsuń przeszkodę lub ścieżkę i sprawdź oba kierunki.|With the NPC radius added, the simulation no longer follows the planned route. Move the obstacle or path farther away and check both directions.
+Trasa z odstępem wychodzi poza Recast. Sprawdź obejście i wysokość ścieżki.|The route with clearance leaves Recast. Check the detour and path elevation.
+blokada obejmuje całą strefę.|an exclusion covers the entire zone.
+Przenieś punkt poza przeszkodę lub zmień położenie obiektu.|Move the endpoint outside the obstacle or relocate the object.
+nieprawidłowy rozmiar danych.|invalid data size.
+nieprawidłowa tabela blokad.|invalid exclusion table.
+nieznany wpis siatki stref.|unknown zone grid entry.
+nieprawidłowy rozmiar blokady.|invalid exclusion size.
+nieprawidłowe dane blokady.|invalid exclusion data.
+nieoczekiwana zmiana istniejących blokad.|unexpected changes to existing exclusions.
+niezgodna geometria nowej blokady.|new exclusion geometry does not match.
+Niepoprawny wielokąt strefy na trasie.|A zone on the route has an invalid polygon.
+Brak stref nawigacji w danych.|No navigation zones in the loaded data.
+Niepoprawne współrzędne trasy|Invalid route coordinates
+Tam|Forward
+Powrót|Reverse
+Ścieżka|Path
+Przejście między ścieżkami|Between paths
+Poza siatką Recast. Sprawdź przeszkodę lub przesuń punkt wewnątrz strefy.|Outside the Recast mesh. Check for obstacles or move the point inside the zone.
+Sprawdź piętro. Na stoku dodaj punkt pośredni przy zmianie nachylenia.|Check the floor. On a slope, add an intermediate point where the gradient changes.
+Brak powierzchni Recast w tym XZ. Sprawdź obrys przeszkody i odsuń trasę od krawędzi.|No Recast surface at this XZ. Check the obstacle outline and move the route away from the edge.
+Zapas nowej strefy poniżej 10 cm. Odsuń B od krawędzi siatki.|New zone clearance below 10 cm. Move B away from the mesh edge.
+Nowa strefa wychodzi poza Recast. Sprawdź piętro i przesuń B na dostępny teren.|New zone extends outside Recast. Check the floor and move B onto walkable ground.
+Brak nowej strefy w aktywnej sieci. Sprawdź projekt i wdrożone warstwy.|The new zone is missing from the active network. Check the project and deployed layers.
+Sprawdź trasę w pełnej sieci. Porównaj wybrane ścieżki i końce połączeń.|Check the route on the full network. Compare the selected paths and link endpoints.
+Ustaw BELIAR_JJS (Java 8 jjs.exe) i BELIAR_G3DIT (g3dit.jar).|Set BELIAR_JJS (Java 8 jjs.exe) and BELIAR_G3DIT (g3dit.jar).
+Konflikt edycji obiektów i nawigacji w tej samej warstwie.|Object and navigation edits conflict in the same layer.
 osobny katalog v001, v002… z projektem i raportem. Nie zmienia gry.|a separate v001, v002… folder with the project and report. Leaves the game unchanged.
 Sprawdź cache|Inspect cache
 Przywróć poprzedni cache|Restore previous cache
@@ -446,7 +604,7 @@ Zmiany pozostają w podglądzie do chwili zapisu projektu. Przesunięcie NPC nie
 Edytujesz wyłącznie grunt. Ctrl+Z cofa ostatnie pociągnięcie pędzla.|Editing terrain only. Ctrl+Z undoes a brush stroke.
 Tryb obiektów. Teren jest zablokowany.|Object mode. Terrain is locked.
 Zmiany gruntu w podglądzie. Ctrl+Z cofa ostatnią operację.|Previewing terrain edits. Ctrl+Z undoes the last operation.
-Paczka zawiera model gruntu i kolizje. Sprawdź w grze, czy można przejść po zboczu. Ścieżki AI pozostają bez zmian. Przy jaskiniach pędzel może objąć też grunt powyżej lub poniżej, do 10 m w pionie.|The package includes terrain and collision meshes. Test slopes in game. AI paths stay unchanged. Near caves the brush may also affect terrain up to 10 m above or below.
+Sprawdź zbocza i przejścia NPC w grze. Zapis nawigacji włączysz w zakładce Przejścia. W jaskiniach pędzel może objąć też grunt do 10 m wyżej lub niżej.|Test slopes and NPC movement in game. Enable navigation export under Paths. In caves the brush may affect ground up to 10 m above or below.
 Pędzel|Brush
 Siatka|Mesh
 Tekstury|Textures
@@ -495,9 +653,48 @@ Obrót UV (°)|UV rotation (°)
 Minimalne nachylenie (°)|Minimum slope (°)
 Jeden trójkąt|Single triangle
 Alt + klik pobiera materiał. Malowanie zmienia całe trójkąty.|Alt-click samples a material. Painting affects whole triangles.
-Limit nachylenia (°)|Slope limit (°)
-Kliknij początek i koniec trasy. Ctrl + klik wyklucza trójkąt z próby. Zielony oznacza łagodny grunt, czerwony przekroczenie limitu.|Click the start and end. Ctrl-click blocks a triangle for this test. Green indicates gentle terrain. Red exceeds the limit.
-Test po siatce gruntu. Nie uwzględnia obiektów ani szerokości NPC. Nie zmienia pamięci nawigacji gry.|Terrain-only test. Ignores objects and NPC width. Leaves the game navigation cache untouched.
+Do Blendera|To Blender
+Niepoprawne współrzędne siatki.|Invalid mesh coordinates.
+Z Blendera|From Blender
+Cały obszar · 1 m · UV · materiały. Zachowaj topologię i brzeg.|Full area · metres · UVs · materials. Keep topology and boundary intact.
+Teren zmienił się od eksportu. Wyeksportuj obszar ponownie.|Terrain changed since export. Export the area again.
+Zachowaj trójkąty, materiały i identyfikatory Studio.|Keep the original triangles, materials and Studio IDs.
+Rozdzielono wspólny wierzchołek terenu.|A shared terrain vertex was split.
+Przesunięto brzeg. Przywróć grupę Beliar_Border lub wybierz większy obszar.|The border moved. Restore the Beliar_Border group or use a larger area.
+Trójkąt o zerowym polu.|Zero-area triangle.
+Nieprawidłowy plik .beliar.|Invalid .beliar file.
+eksport…|exporting…
+bez zmian.|no changes.
+Przelicz|Rebuild
+Przelicz tutaj|Rebuild here
+Pokaż siatkę|Focus mesh
+Mapa 2D|2D map
+Zabroń|Block
+Zezwól|Allow
+Gumka|Eraser
+Kliknij początek i koniec trasy na zielonej siatce.|Click start and destination on the green mesh.
+Maluj lewym przyciskiem. Zezwolenie zmienia limit stoku, ale nie usuwa ścian ani ograniczeń postaci.|Paint with the left mouse button. Allow overrides the slope limit. Walls and agent clearance still apply.
+Usuń maski|Clear masks
+Tempo (m/s)|Speed (m/s)
+Profil NPC|NPC profile
+Nachylenie (°)|Slope (°)
+Wzrost (cm)|Height (cm)
+Promień (cm)|Radius (cm)
+Stopień (cm)|Step (cm)
+Obiekty i pnie drzew|Objects and tree trunks
+Kolory nachylenia|Slope colours
+Maski zapisują się w projekcie. Test nie zmienia AI gry.|Masks are saved in the project. This test leaves game AI unchanged.
+Wskaż oba końce trasy.|Choose both endpoints.
+Brak powierzchni.|No terrain surface.
+Poczekaj na NavMesh.|Wait for the NavMesh.
+Usunąć maski przejść z całego projektu?|Clear navigation masks for the whole project?
+Zapisz projekt przed przejściem na mapę 2D.|Save the project before switching to the 2D map.
+Wielokąty NavMesh · trójkąty przeszkód · odbicia pędzla w projekcie|NavMesh polygons · obstacle triangles · brush stamps in project
+Brak dostępnej powierzchni. Zmniejsz promień NPC lub zmień obszar.|No walkable surface. Decrease NPC radius or change area.
+Punkt startowy jest poza NavMesh.|Start point outside NavMesh.
+Cel jest poza NavMesh.|Destination outside NavMesh.
+Odśwież NavMesh.|Rebuild the NavMesh.
+wybierz mniejszy obszar.|select a smaller area.
 Wyczyść trasę|Clear path
 Wskaż cel.|Pick a destination.
 Brak przejścia w tym obszarze.|No path in the loaded area.
@@ -505,7 +702,9 @@ Droga|Road
 Koryto rzeki|River bed
 Skarpa|Embankment
 Głębokość / wysokość (cm)|Depth / height (cm)
-Materiał z zakładki Tekstury|Material from Textures
+Maluj materiałem|Apply material
+Propozycje|Suggestions
+Cała baza tekstur|Full texture library
 Klikaj punkty osi. Promień określa połowę szerokości. Koryto nie dodaje wody.|Click centreline points. Radius sets half the width. River beds do not add water.
 Zastosuj linię|Apply line
 Godzina|Time

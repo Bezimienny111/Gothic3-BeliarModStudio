@@ -17,6 +17,7 @@ function stampTerrain(floor,base,b,steps,step){
  return changed
 }
 
+if(typeof module!=='undefined')module.exports={stampTerrain}
 function terrainPanel(){
  return `<div id="terrainPanel" class="worldPanel" hidden>
  <h3>Teren</h3>${terrainControls()}

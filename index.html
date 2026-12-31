@@ -10,12 +10,16 @@
 <link rel="stylesheet" href="/map.css">
 <link rel="stylesheet" href="/workshop.css">
 <link rel="stylesheet" href="/world.css">
+<link rel="stylesheet" href="/release.css">
+<script defer src="/release.js"></script>
 <script defer src="/ui.js"></script>
+<script defer src="/navmesh.js"></script>
 <script defer src="/map.js"></script>
 <script defer src="/workshop.js"></script>
 <script defer src="/scene.js"></script>
 <link rel="stylesheet" href="/terrain-tools.css">
 <script defer src="/textures.js"></script>
+<script defer src="/blender.js"></script>
 <script defer src="/terrain-tools.js"></script>
 <script defer src="/sculpt.js"></script>
 <script defer src="/viewport.js"></script>
@@ -32,6 +36,7 @@
   <button id="compare">Konflikty</button>
   <span class="space"></span>
   <button id="review">Kontrola</button>
+  <button id="tools">Narzędzia</button>
   <button class="primary" id="export">Eksportuj mod</button>
 </header>
 <main>
@@ -68,6 +73,7 @@
       <input id="mapSearch" type="search" aria-label="Szukaj na mapie" placeholder="Nazwa, ID lub X/Y/Z…">
       <div id="mapResults"></div>
       <div id="mapLayers"></div>
+      <div id="navAtlas" hidden><button id="navHere">Przelicz tutaj</button> <button id="navFocus">Pokaż siatkę</button><small id="navMapInfo"></small></div>
       <button id="mapFocus">Powiązane z wpisem</button>
       <div id="mapSelection"></div>
       <div class="flex"><h3>Nawigacja</h3><button id="clearRoute">Wyczyść</button></div>

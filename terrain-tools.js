@@ -1,6 +1,6 @@
 'use strict'
 const xyzKey=p=>p.map(Math.fround).join(',')
-function cellGeometry(region,base,decode){
+function cellGeometry(region,base,decode,stamp=stampTerrain){
  const source=[]
  for(const cell of region.surfaces||[]){
   const ids=decode(cell.ids,Uint32Array),uv=decode(cell.uv,Float32Array),tags=decode(cell.tags,Uint16Array)
@@ -19,7 +19,7 @@ function cellGeometry(region,base,decode){
   })
   if(!patches.size){
    data.rows=source;data.floor=base.slice();data.restore=base
-   for(const [,op] of brushes)stampTerrain(data.floor,base,op)
+   for(const [,op] of brushes)stamp(data.floor,base,op)
    return
   }
   const rows=[],points=[],restore=[],steps=[]
@@ -34,7 +34,7 @@ function cellGeometry(region,base,decode){
    }
   }
   data.rows=rows;data.floor=new Float32Array(points);data.restore=new Float32Array(restore)
-  for(const [step,op] of brushes)stampTerrain(data.floor,data.restore,op,steps,step)
+  for(const [step,op] of brushes)stamp(data.floor,data.restore,op,steps,step)
  }
  data.rebuild=rebuild
  data.restore=base
@@ -59,40 +59,26 @@ function cellGeometry(region,base,decode){
  return data
 }
 
+if(typeof module!=='undefined')module.exports={cellGeometry}
 function faceSlope(p){
  const [x,y,z,a,b,c,d,e,f]=p
  const nx=(b-y)*(f-z)-(c-z)*(e-y),ny=(c-z)*(d-x)-(a-x)*(f-z),nz=(a-x)*(e-y)-(b-y)*(d-x)
  return Math.atan2(Math.hypot(nx,nz),Math.abs(ny))*180/Math.PI
 }
 
-function localPath(data,start,end,limit,blocked){
- const edges=new Map(),links=new Map(),centers=new Map()
- data.rows.forEach((_,i)=>{
-  const p=data.face(i)
-  if(faceSlope(p)>limit||blocked.has(i))return
-  const keys=[0,3,6].map(k=>p.slice(k,k+3).join(','))
-  links.set(i,[]);centers.set(i,data.center(i))
-  for(let k=0;k<3;k++){
-   const key=[keys[k],keys[(k+1)%3]].sort().join('|'),j=edges.get(key)
-   if(j===undefined)edges.set(key,i)
-   else {links.get(i).push(j);links.get(j).push(i)}
-  }
- })
- if(!links.has(start)||!links.has(end))return []
- const prev=new Map([[start,null]]),queue=[start]
- for(let head=0;head<queue.length&&!prev.has(end);head++){
-  const i=queue[head]
-  for(const j of links.get(i))if(!prev.has(j)){prev.set(j,i);queue.push(j)}
- }
- if(!prev.has(end))return []
- const result=[]
- for(let i=end;i!==null;i=prev.get(i))result.push(centers.get(i))
- return result.reverse()
+function roadMaterials(names,kind){
+ const patterns=kind==='river'?[/riverstone/,/wetsand/,/shore/,/gravel/]:
+  kind==='road'?[/ground_path/,/gravel/,/city_|groundplates/,/earth/]:[/rock_/,/earth/,/gravel/]
+ return [...new Set(patterns.flatMap(pattern=>names.filter(name=>pattern.test(name)).sort()))].slice(0,6)
 }
 
 function terrainControls(){
  return `<div id="landTabs">${[['brush','Pędzel'],['mesh','Siatka'],['paint','Tekstury'],['route','Przejścia'],['road','Drogi i rzeki'],['light','Światło']].map(([key,title])=>`<button data-land="${key}" aria-pressed="${key==='brush'}">${title}</button>`).join('')}</div>
  <div id="meshTools" hidden>
+ <div class="navBox"><b>Blender</b> · <a href="/blender_beliar.py" download>blender_beliar.py</a>
+ <div class="meshCommands"><button id="blendExport">Do Blendera</button><button id="blendImport">Z Blendera</button></div>
+ <input hidden type="file" id="blendFile" accept=".beliar">
+ <small>Cały obszar · 1 m · UV · materiały. Zachowaj topologię i brzeg.</small></div>
  <label>Wybór<select id="meshSelect"><option value="vertex">Wierzchołek</option><option value="edge">Krawędź</option><option value="face">Trójkąt</option><option value="box">Prostokąt</option></select></label>
  <small>Ctrl dodaje do zaznaczenia. Przeciągnij punkt w pionie lub wpisz pozycję środka w cm.</small>
  <b id="meshInfo"></b>
@@ -108,14 +94,31 @@ function terrainControls(){
  <label>Minimalne nachylenie (°)<input type="number" min="0" max="90" value="0" id="paintSlope"></label>
  <label><input type="checkbox" id="paintOne"> Jeden trójkąt</label>
  <small>Alt + klik pobiera materiał. Malowanie zmienia całe trójkąty.</small></div>
- <div id="routeTools" hidden><label>Limit nachylenia (°)<input id="slopeLimit" type="number" min="1" max="89" value="45"></label>
- <small>Kliknij początek i koniec trasy. Ctrl + klik wyklucza trójkąt z próby. Zielony oznacza łagodny grunt, czerwony przekroczenie limitu.</small>
- <p id="pathReport"></p><button id="resetPath">Wyczyść trasę</button><small>Test po siatce gruntu. Nie uwzględnia obiektów ani szerokości NPC. Nie zmienia pamięci nawigacji gry.</small>
+ <div id="routeTools" hidden>${navControls()}
  <details><summary>Adanos · cache</summary><button id="navInspect">Sprawdź cache</button><small id="navFiles"></small>
+ <button id="navCheckCache">${localText('Sprawdź A ↔ B na siatce Adanosa','Check A ↔ B on the Adanos mesh')}</button>
+ <small role="status" id="navCacheResult"></small>
+ <div id="navCompareBox" hidden>
+ <small>${localText('Porównaj siatki przy zapisanych zmianach terenu. Wskaż A i B w trybie Trasa, aby zobaczyć również oba przebiegi.',
+ 'Compare meshes at saved terrain edits. Set A and B in Route mode to overlay both paths.')}</small>
+ <label>${localText('Przed zmianą','Before edit')}<select id="navBeforeLog"></select></label>
+ <label>${localText('Po zmianie','After edit')}<select id="navAfterLog"></select></label>
+ <button id="navCompare">${localText('Porównaj powierzchnie NPC','Compare NPC surfaces')}</button>
+ <div id="navTracks" hidden>
+  <label>${localText('Linie na scenie','Scene overlays')}
+   <select id="navTrackDirection"><option value="forward">A → B</option><option value="reverse">B → A</option>
+   <option value="">${localText('Wyłącz','Off')}</option></select>
+  </label>
+  <small><span class="trackBefore"></span>${localText('Przed zmianą','Before edit')}
+  <span class="trackAfter"></span>${localText('Po zmianie','After edit')}</small>
+ </div>
+ <small role="status" id="navComparison"></small></div>
  <button hidden id="navSwitch"></button></details></div>
  <div id="roadTools" hidden><select id="roadKind"><option value="road">Droga</option><option value="river">Koryto rzeki</option><option value="ramp">Skarpa</option></select>
  <label>Głębokość / wysokość (cm)<input type="number" min="1" max="500" id="roadDepth" value="120"></label>
- <label><input id="roadPaint" type="checkbox" checked> Materiał z zakładki Tekstury</label>
+ <label><input id="roadPaint" type="checkbox" checked> Maluj materiałem</label>
+ <div id="lineMaterials"><b>Propozycje</b><div id="roadChoices"></div>
+ <button id="roadBrowse">Cała baza tekstur</button><div id="roadSwatch"></div></div>
  <small>Klikaj punkty osi. Promień określa połowę szerokości. Koryto nie dodaje wody.</small>
  <button id="roadApply">Zastosuj linię</button> <button id="roadClear">Wyczyść</button></div>
  <div id="lightTools" hidden><label>Godzina <output id="hourText">14:00</output><input type="range" min="0" max="23" value="14" id="sunHour"></label>
@@ -125,9 +128,11 @@ function terrainControls(){
  <small>Symulacja w edytorze. Wyłącz widok samego gruntu, aby zobaczyć cienie obiektów.</small></div>`
 }
 
-function landEditor(getView,actions,commit,brush,render){
- let tab='brush',db,material='g3_nature_ground_grass_01_a.xshmat',selected=new Map(),route=[],road=[],start=null,blocked=new Set()
+function landEditor(getView,actions,commit,brush,render,nav,scene,job,loadRegion){
+ let tab='brush',db,material='g3_nature_ground_grass_01_a.xshmat',selected=new Map(),road=[]
+ const lineMaterials={}
  const selectedFaces=new Set()
+ let nearestPoint
  const data=()=>getView().land
  const custom=()=>actions().filter(b=>b.mode==='image')
  const control=(name,lo,hi)=>Math.max(lo,Math.min(hi,Number($(name).value)||0))
@@ -141,14 +146,18 @@ function landEditor(getView,actions,commit,brush,render){
   render()
  }
  function clear(){
+  nearestPoint=null
   selected.clear();selectedFaces.clear()
-  route=[];road=[];start=null;blocked.clear()
-  $('pathReport').textContent=''
+  road=[]
   sync()
  }
  function choose(name,action){
   if(action)commit([action])
   material=name
+  if(tab==='road'){
+   lineMaterials[$('roadKind').value]=name
+   for(const b of $('roadChoices').children)b.classList.toggle('chosen',b.dataset.material===name)
+  }
   $('paintName').textContent=materialLabel(name)
   $('paintSurface').value=db.surfaces[name]??8
   const png=custom().find(b=>b.name===name)?.png
@@ -172,17 +181,25 @@ function landEditor(getView,actions,commit,brush,render){
     choose(material)
    }
    if(!(material in db.surfaces)&&!custom().some(b=>b.name===material))choose('g3_nature_ground_grass_01_a.xshmat')
+   if(tab==='road'&&!$('roadChoices').children.length)suggest()
    await view.loadTextures(db,custom(),render)
   }catch(e){error(e.message)}
  }
  function apply(changes,keep=false){
   if(!changes.size)return error('Brak trójkątów do zmiany.')
   if(!db)return error('Poczekaj na odczyt materiałów.')
+  for(const [i,group] of changes){
+   if(group.length!==1||!group[0].p)continue
+   const problem=faceProblem(data().face(i),group[0].p)
+   if(problem)return error('△ '+data().rows[i].id+' · '+problem)
+  }
   const ops=data().patch(changes,db.surfaces)
   if(ops.some(op=>Object.values(op.faces).some(g=>g.length>256)))return error('Osiągnięto limit podziału ściany.')
-  commit(ops)
+  if(!commit(ops))return false
   if(!keep)clear()
+  return true
  }
+ connectBlender(scene,()=>db,custom,apply,job,loadRegion)
  function vertexChanges(fn){
   const changes=new Map(),memo=new Map()
   data().rows.forEach((row,i)=>{
@@ -200,6 +217,7 @@ function landEditor(getView,actions,commit,brush,render){
  }
  function move(offset,level=false){
   if(!selected.size)return error('Zaznacz wierzchołki.')
+  if(offset.some(v=>!Number.isFinite(v)))return error('Niepoprawne współrzędne siatki.')
   const soft=$('meshSoft').checked,origin=center()
   const changed=vertexChanges((v,k)=>{
    let w=selected.has(k)?1:0
@@ -249,6 +267,30 @@ function landEditor(getView,actions,commit,brush,render){
   }
   return {m:material,s:+$('paintSurface').value,uv}
  }
+ function suggest(){
+  if(!db)return
+  const kind=$('roadKind').value
+  const options=roadMaterials(Object.keys(db.surfaces),kind)
+  const saved=lineMaterials[kind]
+  const pick=saved&&(saved in db.surfaces||custom().some(b=>b.name===saved))?saved:options[0]
+  $('roadChoices').innerHTML=options.map(k=>`<button title="${esc(k)}" data-material="${esc(k)}"><img alt=""><span>${esc(materialLabel(k))}</span></button>`).join('')
+  if(pick)choose(pick)
+  const keys=[...new Set(options.map(k=>db.shaders[k]?.[0]).filter(Boolean))]
+  if(keys.length)api('texture-images',{names:keys,size:96}).then(data=>{
+   if(!$('roadChoices')||kind!==$('roadKind').value)return
+   for(const button of $('roadChoices').children){
+    const im=data[db.shaders[button.dataset.material]?.[0]]
+    if(im?.png)button.firstChild.src=imageURL(im.png)
+   }
+  }).catch(e=>error(e.message))
+ }
+ $('roadKind').onchange=suggest
+ $('roadPaint').onchange=()=>{$('lineMaterials').hidden=!$('roadPaint').checked}
+ $('roadBrowse').onclick=()=>$('browseTextures').click()
+ $('roadChoices').onclick=e=>{
+  const button=e.target.closest('button')
+  if(button)choose(button.dataset.material)
+ }
  function line(){
   if(road.length<2)return error('Wybierz przynajmniej dwa punkty.')
   const kind=$('roadKind').value
@@ -276,18 +318,25 @@ function landEditor(getView,actions,commit,brush,render){
  }
  function chooseTab(next){
   tab=next
+  nav.show(next==='route')
+  if(next==='road')suggest()
+  const swatch=$('paintSwatch')
+  const fields=['paintSurface','paintScale','paintAngle'].map(id=>$(id).closest('label'))
+  if(next==='road')$('roadSwatch').append(swatch,...fields)
+  else $('browseTextures').after(swatch,...fields)
   for(const btn of $('landTabs').children)btn.setAttribute('aria-pressed',String(btn.dataset.land===tab))
   for(const key of ['mesh','paint','route','light','road'])$(key+'Tools').hidden=tab!==key
   $('brushSection').hidden=$('powerTools').hidden=tab!=='brush'
+  $('brushRadius').closest('label').hidden=tab==='route'||tab==='light'
   $('terrainTips').textContent=tab==='mesh'?'Ctrl · wybór wielu punktów   Shift + LPM · obrót   PPM · przesuń':tab==='paint'?'LPM · maluj   Alt · pipeta   Shift + LPM · obrót':'LPM · użyj narzędzia   Shift + LPM · obrót   PPM · przesuń'
   render()
  }
  for(const btn of $('landTabs').children)btn.onclick=()=>chooseTab(btn.dataset.land)
  $('browseTextures').onclick=()=>db?textureLibrary(db,custom(),choose):error('Trwa odczyt tekstur.')
- $('meshMove').onclick=()=>move(center().map((v,i)=>+$('mesh'+'XYZ'[i]).value-v))
- $('meshLevel').onclick=()=>move([0,+$('meshY').value-center()[1],0],true)
+ $('meshMove').onclick=()=>move(center().map((v,i)=>$('mesh'+'XYZ'[i]).valueAsNumber-v))
+ $('meshLevel').onclick=()=>move([0,$('meshY').valueAsNumber-center()[1],0],true)
  $('meshSmooth').onclick=()=>apply(smooth())
- $('meshReset').onclick=$('resetPath').onclick=$('roadClear').onclick=clear
+ $('meshReset').onclick=$('roadClear').onclick=clear
  $('meshSplit').onclick=split
  $('meshJoin').onclick=()=>{
   if(selected.size<2)return error('Zaznacz przynajmniej dwa punkty.')
@@ -300,18 +349,32 @@ function landEditor(getView,actions,commit,brush,render){
   const i=[...selectedFaces][0],p=[...selected.values()].flat()
   if(i===undefined||data().rows.some((_,j)=>[0,1,2].every(k=>selected.has(xyzKey(point(data().face(j),k))))))return error('Trójkąt już istnieje lub brak ściany źródłowej.')
   const [x,,z,a,,c,d,,f]=p
-  if((c-z)*(d-x)-(a-x)*(f-z)<0)p.splice(3,6,...p.slice(6),...p.slice(3,6))
+  if((c-z)*(d-x)-(a-x)*(f-z)>0)p.splice(3,6,...p.slice(6),...p.slice(3,6))
   apply(new Map([[i,[{},{p,...painted(p)}]]]))
  }
  $('roadApply').onclick=line
  async function cache(action='status',expected=null){
+  nav.clearComparison()
   $('navSwitch').hidden=true
+  $('navCompareBox').hidden=true
   try{
-   const state=await api('adanos-nav',{action,expected})
+   const {verification,...state}=await api('adanos-nav',{action,expected})
    const restore=state.backup.length>0
    $('navFiles').textContent=state.path+' · '+state.files.length+' BIN · '+state.backup.length+' backup'
+   $('navFiles').textContent+=' · '+cacheSummary(verification)
+   if(state.logs?.length>1){
+    for(const id of ['navBeforeLog','navAfterLog']){
+     $(id).replaceChildren(...state.logs.map(name=>{
+      const {polygons,mode}=state.sessions[name]
+      return new Option(name+' · '+polygons+' · '+mode,name)
+     }))
+     $(id).onchange=nav.clearComparison
+    }
+    $('navAfterLog').value=state.logs.at(-1)
+    $('navCompareBox').hidden=false
+   }
    $('navSwitch').textContent=restore?'Przywróć poprzedni cache':'Przygotuj odbudowę'
-   $('navSwitch').hidden=!restore&&!state.files.length
+   $('navSwitch').hidden=!!state.shared||(!restore&&!state.files.length)
    $('navSwitch').onclick=()=>{
     const msg=restore?'Przywrócić kopię? Bieżące pliki pozostaną w osobnym folderze.':
      'Zamknij Adanosa. Przenieść cache do kopii i pozostawić pusty folder? Po uruchomieniu sprawdź, czy silnik odbudował dane.'
@@ -320,9 +383,8 @@ function landEditor(getView,actions,commit,brush,render){
   }catch(e){if($('navFiles'))$('navFiles').textContent=e.message}
  }
  $('navInspect').onclick=()=>cache()
- for(const key of ['sunHour','castShadow','normalMap','ambient','showTextures','slopeLimit'])$(key).oninput=()=>{
+ for(const key of ['sunHour','castShadow','normalMap','ambient','showTextures'])$(key).oninput=()=>{
   $('hourText').textContent=$('sunHour').value+':00'
-  if(key==='slopeLimit')clear()
   render()
  }
  function config(s){
@@ -331,11 +393,20 @@ function landEditor(getView,actions,commit,brush,render){
   s.shadow=$('castShadow').checked
   s.normal=$('normalMap').checked
   s.ambient=$('ambient').checked
-  s.limit=tab==='route'?control('slopeLimit',1,89):0
+  s.limit=0
   s.wire||=tab==='mesh'
-  if(!['paint','brush'].includes(tab))s.brush=null
+  if(!['paint','brush','route'].includes(tab))s.brush=null
+  nav.config(s)
+ }
+ function candidates({index,point:v}){
+  const p=data().face(index)
+  return [0,1,2].map(k=>point(p,k)).sort((a,b)=>distance(a,v)-distance(b,v))
+ }
+ function hover(hit){
+  nearestPoint=hit&&tab==='mesh'&&$('meshSelect').value==='vertex'?candidates(hit)[0]:null
  }
  function down(x,y,e,gesture){
+  nearestPoint=null
   if(tab==='brush'&&!['smooth','erode'].includes(brush.mode))return false
   const hit=getView().faceAt(x,y)
   if(tab==='mesh'&&$('meshSelect').value==='box'){
@@ -352,21 +423,9 @@ function landEditor(getView,actions,commit,brush,render){
    return true
   }
   if(tab==='road')road.push(v)
-  if(tab==='route'){
-   if(e.ctrlKey){
-    if(blocked.has(i))blocked.delete(i);else blocked.add(i)
-    start=null;route=[]
-    $('pathReport').textContent=`Wykluczone · ${blocked.size}`
-   }else if(start===null){start=i;route=[v];$('pathReport').textContent='Wskaż cel.'}
-   else{
-    route=localPath(data(),start,i,control('slopeLimit',1,89),blocked)
-    start=null
-    $('pathReport').textContent=route.length?`${Math.round(route.slice(1).reduce((s,p,j)=>s+distance(p,route[j]),0)/100)} m · ${route.length} △`:'Brak przejścia w tym obszarze.'
-   }
-  }
+  if(tab==='route')nav.down(v,gesture)
   if(tab==='mesh'){
-   const p=data().face(i)
-   const vertices=[0,1,2].map(k=>point(p,k)).sort((a,b)=>distance(a,v)-distance(b,v))
+   const vertices=candidates(hit)
    const how={vertex:1,edge:2,face:3}[$('meshSelect').value]
    if(!e.ctrlKey&&!selected.has(xyzKey(vertices[0]))){selected.clear();selectedFaces.clear()}
    selectedFaces.add(i)
@@ -429,11 +488,21 @@ function landEditor(getView,actions,commit,brush,render){
    }
    c.stroke()
   }
-  if(tab==='route'){drawLine(route,'#2bfaff');for(const i of blocked)drawLine([data().center(i)],'#f23c54')}
+  nav.hud(c,getView())
   if(tab==='road')drawLine(road,'#ffc34a')
   if(tab!=='mesh')return
+  if(nearestPoint&&!g){
+   const xy=getView().screen(nearestPoint)
+   if(xy){
+    c.beginPath();c.arc(...xy,7,0,Math.PI*2);c.strokeStyle='#6bfffa';c.lineWidth=2;c.stroke()
+    const text=nearestPoint.map((v,i)=>'XYZ'[i]+' '+v.toFixed(1)).join('  ')
+    c.font='12px Segoe UI'
+    const w=c.measureText(text).width+14,x=Math.max(0,Math.min(xy[0]+10,c.canvas.width-w)),y=Math.max(0,xy[1]-30)
+    c.fillStyle='#10241fe0';c.fillRect(x,y,w,23);c.fillStyle='white';c.fillText(text,x+7,y+16)
+   }
+  }
   for(const v of selected.values())drawLine([[v[0],v[1]+(g?.offset||0),v[2]]],'#ffcf50')
   if(g?.box){const [x,y,x2,y2]=g.box;c.strokeStyle='#ffcf50';c.strokeRect(x,y,x2-x,y2-y)}
  }
- return {config,load,down,stroke,drag,up,hud,clear,get tab(){return tab}}
+ return {config,load,down,stroke,drag,up,hud,hover,clear,get tab(){return tab}}
 }

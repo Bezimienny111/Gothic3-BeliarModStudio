@@ -60,6 +60,7 @@ async function run(fn){
  }
 }
 function init(data){
+ clearTimeout(draftTimeout)
  state=data
  index=Object.fromEntries(Object.keys(labels).map(k=>[k,new Map(data.rows[k].map(r=>[low(r[0]),r]))]))
  $('project').innerHTML=icon('project')+`<span class="cut">${esc(data.meta.title)}</span> ▾`
@@ -114,7 +115,9 @@ async function first(){
  }
 }
 async function start(data){
- init(data);$('scope').value=data.selected.at(-1)||''
+ init(data)
+ const last=data.selected.at(-1)
+ $('scope').value=last&&data.rows.quest.some(row=>row[3]===last)?last:''
  resetList('quest')
  if(!$('scope').value && get(kind,'abe_bringbread'))await show(kind,'abe_bringbread')
  else await first()
@@ -139,6 +142,11 @@ function project(){
  if(!clean())return
  const m=state.meta
  modal('Projekt moda',`
+ <small>${esc(state.profile)} · ${esc(state.game)} · ${esc(state.preset)}</small>
+ ${state.sourceChanged?`<details open><summary class="danger">${localText('Zmienione źródła','Sources changed')} · ${state.sourceDiff.length}</summary>
+ ${!state.alternative&&state.sourceDiff.some(path=>/\.(cpt|c\d\d)$/i.test(path))?`<p>${localText('Standardowy balans pomija teraz CPT/Cxx zgodnie z CP 1.75. Porównaj zmienione szablony przed zapisaniem kopii.', 'Standard balancing now skips CPT/Cxx as specified by CP 1.75. Review changed templates before saving a copy.')}</p>`:''}
+ <div class="rowList">${state.sourceDiff.map(path=>`<small>${esc(path)}</small>`).join('')}</div>
+ <label><input id="rebind" type="checkbox"> ${localText('Po sprawdzeniu zmian przypisz bieżące źródła do kopii pod nowym ID','After review, use current sources for a copy with a new ID')}</label></details>`:''}
  <div class="flex">${state.projects.length?`<select aria-label="Projekt" id="saved">${options(state.projects,m.id)}</select><button id="load">Otwórz</button>`:''}<button id="fresh">Nowy projekt</button></div>
  ${card('Manifest launchera',`<div class="grid">${input('id','Identyfikator',m.id)}${input('title','Tytuł',m.title)}
  <label>Kategoria<select id="category">${options(['Story','Gameplay','Content','Balance','Patches','Interface'],m.category)}</select></label>
@@ -150,12 +158,12 @@ function project(){
  'Zapisz projekt',async()=>{
    const meta=Object.fromEntries(Object.keys(m).map(id=>[id,$(id).value.trim()]))
    for(const k of ['authors','dependencies','incompatibles'])meta[k]=meta[k].split(',').map(s=>s.trim()).filter(Boolean)
-   init(await api('save',{meta}));$('modal').close();list()
+   init(await api('save',{meta,rebind:!!$('rebind')?.checked}));$('modal').close();list()
    if(current && get(current.kind,current.key))await show(current.kind,current.key)
    else await first()
    notice('Zapisano '+meta.id+'.json')
  })
- if($('load'))$('load').onclick=()=>run(async()=>{await start(await api('open',{project:$('saved').value}));$('modal').close()})
+ if($('load'))$('load').onclick=()=>run(()=>loadSources({project:$('saved').value}))
  $('fresh').onclick=()=>sources()
 }
 function sourceWarnings(){
@@ -168,55 +176,21 @@ function sourceWarnings(){
     ${files.length?`<details ${files.length===1?'open':''}><summary>Dotyczy plików · ${files.length}</summary>${files.map(f=>`<p class="filePath">${esc(f)}</p>`).join('')}</details>`:''}</details>`
  }).join('')
 }
-function sources(){
- if(!clean())return
- const mods=Object.entries(state.mods)
- modal('Źródła projektu',`<p>${esc(state.game)}<br><small>${state.layers.length} archiwów · ${count(state.locations)} pozycji w świecie · ${mods.length} paczek w Mods</small></p>
- <details><summary>Odczytane warstwy i uwagi (${state.warnings.length})</summary>${sourceWarnings()}${state.layers.map(([s,n])=>`<div>${esc(s)} · ${n}</div>`).join('')}</details>
- <p>Nowy projekt odczyta Data i zaznaczone paczki w kolejności listy. Zaznacz też potrzebne zależności. Eksport obejmie tylko zmiany i wpisze wybrane mody do zależności.</p>
- <label><input id="ab" type="checkbox" ${state.alternative?'checked':''}> Alternatywny balans · dodatkowe warstwy n</label>
- <input id="filter" type="search" placeholder="Szukaj w Mods…" aria-label="Filtr modów">
- <div class="flex wrap"><button id="deps">Zaznacz zależności</button><button id="matched">Zgodne z Data</button><button id="clearMods">Odznacz wszystkie</button></div><div class="modlist" id="mods">${mods.map(([folder,m])=>`<label><input type="checkbox" value="${esc(folder)}" ${state.selected.includes(folder)?'checked':''}> ${esc(folder)} <small>${m.matches?.length?'<b>Identyczne archiwa Data · '+esc(m.matches.join(', '))+'</b><br>':''}${esc(m.id)} · ${esc(m.category||'—')} · ${esc((m.dependencies||[]).join(', ')||'bez zależności')}<br>${esc(m.files.join(' · '))}</small></label>`).join('')}</div>
- <small>Zmiana źródeł otwiera pusty projekt. Do zapisanego projektu wrócisz przez menu Projekt.</small>`,
- 'Wczytaj do nowego projektu',async()=>{
-  const selected=[...document.querySelectorAll('#mods input:checked')].map(e=>e.value)
-  await start(await api('sources',{selected,alternative:$('ab').checked}));$('modal').close()
- })
- const choices=[...document.querySelectorAll('#mods input')]
- $('clearMods').onclick=()=>choices.forEach(el=>el.checked=false)
- $('matched').onclick=()=>{
-  const active=$('matched').textContent==='Zgodne z Data'
-  $('filter').value=''
-  $('matched').textContent=active?'Pokaż wszystkie':'Zgodne z Data'
-  choices.forEach(el=>el.parentElement.hidden=active&&!state.mods[el.value].matches?.length)
- }
- $('deps').onclick=()=>{
-  const seen=new Set(), missing=new Set()
-  function include(el){
-   if(seen.has(el.value))return
-   seen.add(el.value);el.checked=true
-   for(const name of state.mods[el.value].dependencies||[]){
-    const match=choices.find(c=>low(state.mods[c.value].id)===low(name))
-    if(match)include(match);else missing.add(name)
-   }
-  }
-  choices.filter(el=>el.checked).forEach(include)
-  $('problem').textContent=missing.size?'Brak w Mods • '+[...missing].join(', '):'Wybrano paczek • '+seen.size
- }
- $('filter').oninput=()=>document.querySelectorAll('#mods label').forEach(el=>el.hidden=!low(el.textContent).includes(low($('filter').value)))
-}
+function sources(){if(clean())run(openProfiles)}
 function review(){
  const selected=state.count?'Projekt':state.selected.length?'Wybrane mody':'Wszystkie'
  modal('Kontrola danych',`<p>Odniesienia, pętle, dostępność obiektów i tłumaczenia · ${state.meta.language}. Ostrzeżenia wymagają sprawdzenia w grze.</p>
- <div class="flex"><select id="where" aria-label="Zakres">${options(['Wszystkie','Projekt','Wybrane mody'],selected)}</select>
+ <p>${localText('Zastane','Inherited')} · ${state.delta.inherited} &nbsp; + ${state.delta.new.length} &nbsp; − ${state.delta.resolved.length}</p>
+ <div class="flex"><select id="where" aria-label="Zakres">${options(['Wszystkie','Projekt','Wybrane mody',localText('Nowe','New'),localText('Naprawione','Resolved')],selected)}</select>
  <select id="which" aria-label="Typ">${options(['Wszystkie typy',...Object.values(labels)])}</select>
  <select id="severity" aria-label="Ważność">${options(['Wszystkie uwagi','Błędy','Ostrzeżenia'])}</select></div>
  <input id="pattern" type="search" placeholder="Filtruj po ID lub treści uwagi…" aria-label="Filtr uwag"><p id="total"></p><div id="issues"></div><button id="more">Pokaż więcej</button>`)
  let limit=100
  function filter(){
-  const scope=$('where').value, q=low($('pattern').value)
-  const items=state.issues.filter(([level,k,key,msg])=>($('which').selectedIndex===0||labels[k]===$('which').value)&&
-    (scope==='Wszystkie'||(scope==='Projekt'?changed(k,key)||placed(k,key):state.selected.includes(get(k,key)?.[3])))&&
+  const scope=$('where').selectedIndex, q=low($('pattern').value)
+  const source=[state.issues,state.delta.issues,state.issues,state.delta.new,state.delta.resolved][scope]
+  const items=source.filter(([level,k,key,msg])=>($('which').selectedIndex===0||labels[k]===$('which').value)&&
+    (scope!==2||state.selected.includes(get(k,key)?.[3]))&&
     (!$('severity').selectedIndex||level===['','error','warn'][$('severity').selectedIndex])&&low(key+msg).includes(q))
   $('total').textContent=`${items.length} uwag · w tym ${items.filter(i=>i[0]==='error').length} błędów`
   $('issues').innerHTML=issueHtml(items.slice(0,limit),true);$('more').hidden=items.length<=limit
@@ -233,10 +207,8 @@ function exportMod(){
  })
 }
 function packageDialog(report){
- const issues=state.issues.filter(([,k,key])=>changed(k,key)||placed(k,key))
+ const issues=report.audit.issues
  const m=state.meta
- const ids=new Set(Object.values(state.mods).map(mod=>mod.id))
- const missing=m.dependencies.filter(id=>!ids.has(id))
  const size=n=>n<1024?n+' B':n<1048576?Math.ceil(n/1024)+' KB':(n/1048576).toLocaleString('pl-PL',{maximumFractionDigits:2})+' MB'
  const replaced=new Set(report.files.flatMap(f=>f.paths))
  const paths=Object.keys(report.worldSources).filter(p=>replaced.has(p))
@@ -247,8 +219,12 @@ function packageDialog(report){
  <p class="filePath" id="buildHint"></p>
  ${card('Sprawdzone pliki',details)}
  ${paths.length?`<details open><summary>Zastępowane warstwy świata · ${paths.length}</summary><p>Każdy z tych plików zostanie zastąpiony w całości po aktywacji paczki. Sprawdź kolejność modów.</p>${paths.map(p=>`<p class="filePath">${esc(p)}</p>`).join('')}</details>`:''}
+ ${nativeReport(report.navigation)}
+ ${terrainReport(report.terrain)}
+ ${worldConflicts(report.worldConflicts)}
  ${report.warnings.map(w=>`<p class="warning">${esc(w)}</p>`).join('')}
- ${missing.length?`<p class="warning">Brak w Mods • ${esc(missing.join(', '))}</p>`:''}
+ ${report.errors.map(e=>`<p class="error">${esc(e)}</p>`).join('')}
+ <details><summary>${localText('Zastąpione zasoby','Replaced resources')} · ${report.replaced.length}</summary><div class="rowList">${report.replaced.map(r=>`<details><summary>${esc(r.name)} · ${esc(r.source)} · ${esc(r.status)}</summary>${r.changes.map(([field,a,b])=>`<b>${esc(field)}</b><pre>${esc(JSON.stringify(a))} → ${esc(JSON.stringify(b))}</pre>`).join('')}</details>`).join('')}</div></details>
  <strong>Uwagi do zmian (${issues.length})</strong>${issueHtml(issues.slice(0,15),true)}`,
  'Zbuduj wydanie',async()=>{
   const action=$('buildTarget').value
@@ -260,8 +236,11 @@ function packageDialog(report){
   $('buildHint').textContent=build?report.releases+' · osobny katalog v001, v002… z projektem i raportem. Nie zmienia gry.':
    state.game+'\\Mods\\ZZ_G3S_'+m.id+' · istniejąca paczka o tym samym ID nie zostanie nadpisana.'
   $('confirm').textContent=build?'Zbuduj wydanie':'Utwórz w Mods'
+  $('confirm').hidden=!!report.errors.length||(!build&&report.occupied)
  }
  $('buildTarget').onchange()
+ $('confirm').insertAdjacentHTML('beforebegin',`<button id="directGame">${localText('Zainstaluj bez launchera…','Install without launcher…')}</button>`)
+ $('directGame').onclick=()=>run(()=>toolbox('deploy'))
 }
 
 const names={
@@ -368,7 +347,7 @@ function editsFromForm(){
  }
  return d
 }
-async function save(){
+async function formEdits(){
  const r=current,data=editsFromForm()
  const edits=[{kind,name:r.name,data,base:r.base||'',create:!!r.draft,extra:r.extra}]
  if($('inlineText')){
@@ -381,7 +360,11 @@ async function save(){
    edits.push({kind:'text',name:row.name,data:row.data,create:!original})
   }
  }
- init(await api('save',{meta:state.meta,edits}))
+ return {edits}
+}
+async function save(){
+ const r=current
+ init(await api('save',{meta:state.meta,...await formEdits()}))
  await show(kind,r.key)
  notice('Zapisano w projekcie '+state.meta.id)
 }
@@ -453,7 +436,9 @@ function bindForm(){
 
 function graph(){
  const id=([k,key])=>k+':'+key,root=[kind,current.key]
+ const q=low($('graphQuery').value.trim())
  const edges=current.edges.filter(([a,b,label])=>{
+  if(q&&!low([id(a),id(b),label,get(...a)?.[1],get(...b)?.[1]].join(' ')).includes(q))return false
   if((a[0]==='text'||b[0]==='text'))return $('withText').checked
   if(label==='źródło'||label==='możliwy łup')return $('withSources').checked
   return $('extended').checked||id(a)===id(root)||id(b)===id(root)
@@ -509,6 +494,7 @@ function graph(){
 }
 function mark(){
  dirty=true
+ scheduleDraft(()=>dirty&&tab==='fields'?formEdits():null)
  if($('save'))$('save').textContent='Zapisz zmiany •'
 }
 function render(){
@@ -529,7 +515,7 @@ function render(){
   content=[...links].map(([k,buttons])=>card(labels[k],[...buttons].join(''))).join('')||'<p>Brak bezpośrednich powiązań.</p>'
  }
  if(tab==='graph')content=`<div class="flex wrap"><label><input id="extended" type="checkbox"> Szczegóły dialogów</label><label><input id="withSources" type="checkbox"> Źródła obiektów</label><label><input id="withText" type="checkbox"> Teksty</label><label>Skala <input style="width:115px" type="range" min="25" max="130" value="80" id="zoom"></label><button id="download">Zapisz SVG</button></div><div id="canvas"></div><small>Wybierz węzeł, aby przejść do wpisu. Strzałki pokazują warunki i działania. Znak zapytania oznacza brak wpisu w bibliotece.</small>`
- if(tab==='issues')content=issueHtml(issues)
+ if(tab==='issues')content=`<p class="filePath">${esc(r.path)}</p>`+issueHtml(issues)+issueHelp(issues)
  $('editor').innerHTML=`<div class="hero">${mountain}<div class="eyebrow">${labels[kind]} &nbsp; / &nbsp; ${esc(r.source)}</div><h1>${esc(title)}</h1>
  <p>${esc(title===r.name?r.path:r.name)}</p><div class="tags">${r.data.Folder?`<span class="badge">${esc(r.data.Folder)}</span>`:''}
  ${kind==='quest'?`<span class="badge">${esc(r.data.ExperiencePoints||0)} XP</span>`:''}
@@ -546,9 +532,17 @@ function render(){
   map.onclick=()=>openWorld(true)
   $('editor').querySelector('.actions').prepend(map)
  }
- if(!r.draft)recordTools()
+ if(!r.draft){
+  recordTools()
+  if(kind==='treasure'&&r.stacks==null)$('editor').querySelector('.content').insertAdjacentHTML('afterbegin',`<p class="warning">${localText('Nie odczytano zestawu. Sprawdź szablon i wersję moda. Zawartość pozostaje nieznana.','Unreadable set. Check the template and mod version. Contents are unknown.')} ${esc(r.path)}</p>`)
+  if(['item','npc'].includes(kind))previewButton(r)
+  if(r.inactive?.length)$('editor').querySelector('.content').insertAdjacentHTML('afterbegin',`<details><summary>${localText('Wyłączone wystąpienia','Disabled instances')} · ${r.inactive.length}</summary>${r.inactive.map(([xyz,path,src])=>`<p>${esc(path)} · ${esc(src)} · ${esc(xyz)}</p>`).join('')}</details>`)
+ }
  if(tab==='fields')bindForm()
- if(tab==='graph'){$('extended').onchange=$('withSources').onchange=$('withText').onchange=graph;graph()}
+ if(tab==='graph'){
+  $('canvas').insertAdjacentHTML('beforebegin',`<input type="search" id="graphQuery" placeholder="${localText('Filtruj węzły i relacje','Filter nodes and relationships')}">`)
+  $('graphQuery').oninput=$('extended').onchange=$('withSources').onchange=$('withText').onchange=graph;graph()
+ }
  if($('save'))$('save').onclick=()=>run(save)
  if($('edit'))$('edit').onclick=()=>{tab='fields';render()}
  if($('clone'))$('clone').onclick=()=>add(kind,true)
@@ -594,6 +588,7 @@ $('query').oninput=()=>{page=0;list();$('results').scrollTop=0}
 $('scope').onchange=()=>{page=0;list();$('results').scrollTop=0}
 $('add').onclick=()=>add(kind)
 $('project').onclick=project
+$('tools').onclick=()=>{if(clean())run(()=>toolbox('search'))}
 $('sources').onclick=sources
 $('review').onclick=review
 $('export').onclick=exportMod
@@ -610,6 +605,7 @@ async function openStudio(){
  pending=true
  try{
   let data=await api('state')
+  if(data.setup){dialog.close();await openProfiles();return}
   while(data.loading){
    $('openingStage').textContent=data.loading
    await new Promise(resolve=>setTimeout(resolve,450))
@@ -618,7 +614,9 @@ async function openStudio(){
   $('openingStage').textContent='Otwieranie edytora…'
   await start(data)
   dialog.close()
+  recoveryNotice()
  }catch(err){
+  if($('modal').open&&$('problem')){$('problem').textContent=err.message;return}
   $('openingTitle').textContent='Nie udało się otworzyć warsztatu'
   dialog.querySelector('progress').hidden=true
   $('openingStage').textContent=err.message

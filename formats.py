@@ -151,6 +151,11 @@ def serialize(kind, fields):
     return ('\r\n'.join(lines)+'\r\n').encode('latin1')
 
 
+def layer_series(alternative):
+    """CP 1.75 modding addendum §1.1.3. CPT and NOD require Alternative Balancing."""
+    return ('pak','cpt','mod','nod') if alternative else ('pak','mod')
+
+
 def genome(data):
     check(data.startswith(b'GENOMFLE'), 'Nieprawidłowy nagłówek Genome')
     end = u32(data, 10)

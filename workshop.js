@@ -62,8 +62,8 @@ async function routines(){
   spec=structuredClone(actor?actor.fields.routines:settings.routines)
   const origin=actor?.xyz||current.locations[0]?.[0]
   choices=Object.entries(settings.points).map(([id,[label,xyz]])=>({
-   id,label,xyz,distance:origin?Math.round(Math.hypot(...xyz.map((v,i)=>v-origin[i]))/100):null
-  })).sort((a,b)=>a.distance-b.distance)
+   id,label,xyz,edited:!!state.moves?.[id],distance:origin?Math.round(Math.hypot(...xyz.map((v,i)=>v-origin[i]))/100):null
+  })).sort((a,b)=>Number(b.edited)-Number(a.edited)||a.distance-b.distance)
   paintRoutines()
  })
  function paintRoutines(){
@@ -108,7 +108,7 @@ async function routines(){
    const filter=()=>{
     const q=low($('findPoint').value)
     const found=choices.filter(p=>low([p.label,p.id,...p.xyz].join(' ')).includes(q)).slice(0,100)
-    $('pointList').innerHTML=found.map(p=>`<button data-uid="${esc(p.id)}">${esc(p.label)} · ${p.distance===null?'':p.distance+' m · '}${esc(p.xyz.join(' / '))}<br><small>${esc(p.id)}</small></button>`).join('')||'<p>Brak zgodnych punktów.</p>'
+    $('pointList').innerHTML=found.map(p=>`<button data-uid="${esc(p.id)}">${p.edited?'<b>'+localText('Projekt','Project')+' · </b>':''}${esc(p.label)} · ${p.distance===null?'':p.distance+' m · '}${esc(p.xyz.join(' / '))}<br><small>${esc(p.id)}</small></button>`).join('')||'<p>Brak zgodnych punktów.</p>'
     $('pointList').querySelectorAll('button').forEach(b=>b.onclick=()=>{
      spec.rows[i][j]=b.dataset.uid
      paintRoutines()
@@ -444,6 +444,7 @@ async function supplyPanel(){
    ${r.group?linked('treasure',r.group,get('treasure',r.group)?.[0]||r.group):''}
    ${r.info?linked('info',r.info,get('info',r.info)?.[0]||r.info):''}</div>
    ${r.reason?`<b class="danger">${esc(r.reason)}</b>`:''}
+   ${r.uncertain?`<b class="warning">${localText('Nieustalony sektor','Unknown sector')}</b>`:''}
    <small title="${esc(r.file)}">${esc(r.source)} ${esc(r.xyz?.map(Math.round).join(' / '))}</small></div>
    ${r.xyz?`<div class="sourceButtons"><strong>${recipient?count(r.distance)+' m':''}</strong>
    ${r.uid?`<button data-stock="${i}">Ekwipunek</button>`:''}

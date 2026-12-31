@@ -9,14 +9,14 @@ import zlib
 
 import numpy as np
 
-from formats import archive, check, u32, unpack
+from formats import archive, check, genome, layer_series, u32, unpack
 
 
 def encoded(values):
     return base64.b64encode(values.tobytes()).decode('ascii')
 
 
-def streams(raw):
+def streams(raw, *, lighting_groups=None, light_surfaces=None):
     header = raw.find(b'\x23\0\x1e\0', 40, 300)
     if header < 0:
         # Mesh version 1 has a shorter property header than version 30.
@@ -25,27 +25,96 @@ def streams(raw):
         first = header+16
     count = u32(raw, first-4)
     check(0 < count <= 2048, 'Nieobsługiwana liczba części modelu')
-    arrays = [[], []]
+    arrays = {0:[],1:[]}
+    if lighting_groups is not None:
+        arrays[3] = []
+        arrays[73] = []
+        ends = []
     # Stream order varies between inline and Genome resources.
     for match in re.compile(b'\0\0\0\1\0\1').finditer(raw, first):
         pos = match.start()-1
         kind = raw[pos]
-        if kind > 1:
+        if kind not in arrays:
             continue
         n = u32(raw, pos+7)
         if not 0 < n < 500000 or (not kind and n % 3):
             continue
-        array = np.frombuffer(raw, '<f4' if kind else '<u4', n*3 if kind else n, pos+11)
+        width = 2 if kind==73 else 3 if kind else 1
+        array = np.frombuffer(raw, '<f4' if kind else '<u4', n*width, pos+11)
         arrays[kind].append(array)
+        if kind==73:
+            ends.append(pos+11+array.nbytes)
     check(len(arrays[0]) == len(arrays[1]) == count, 'Niepełne strumienie modelu')
     indices = []
     offset = 0
-    for faces, vertices in zip(*arrays):
+    for faces, vertices in zip(arrays[0],arrays[1]):
         check(faces.max() < vertices.size//3 and np.isfinite(vertices).all() and np.abs(vertices).max() < 1000000,
               'Nieprawidłowa geometria')
         indices.append(faces+offset)
         offset += vertices.size//3
+    if lighting_groups is not None:
+        check([v.size//3 for v in arrays[1]]==[n.size//3 for n in arrays[3]]==lighting_groups,
+              'XLMP · inconsistent model streams.')
+        normals = np.concatenate(arrays[3]).reshape(-1,3)
+        check(np.isfinite(normals).all(),'XLMP · invalid model normals.')
+        mapped = None
+        if [v.size//2 for v in arrays[73]]==lighting_groups:
+            uv = np.concatenate(arrays[73]).reshape(-1,2)
+            mapped = (uv>=0).all(1)
+            check(np.isfinite(uv).all() and (mapped|(uv==-1).all(1)).all(),'XLMP · invalid object coordinates.')
+            if light_surfaces is not None:
+                for faces,coords,end in zip(arrays[0],arrays[73],ends):
+                    light_surfaces.append((faces.reshape(-1,3),coords.reshape(-1,2),end))
+        return np.concatenate(arrays[1]).reshape(-1,3),normals,mapped
     return np.concatenate(arrays[1]), np.concatenate(indices)
+
+
+STREAM = re.compile(rb'[\x00\x01\x03\x04\x05\x0c\x0f\x12\x15\x40\x49]\x00\x00\x00\x01\x00\x01')
+
+
+def material_parts(raw):
+    """Read XCMSH submeshes in file order with material names and original vertex streams."""
+    from landscape import WIDTH
+    widths = {**WIDTH, 73: 2}
+    # Some CP files store material strings inline. Simplification data between
+    # submeshes has variable size, so validate the complete set of stream headers.
+    inline = not raw.startswith(b'GENOMFLE')
+    end, names = (len(raw), []) if inline else genome(raw)[:2]
+    h = raw.index(b'#\0\x1e\0',40,300)
+    total = u32(raw,h+12)
+    start = h+16
+    found = 0
+    for hit in STREAM.finditer(raw, start, end):
+        p = hit.start()
+        if p < start+40 or not 4 <= u32(raw,p-4) <= 12:
+            continue
+        if inline:
+            q = raw.rfind(b'.xshmat', max(start,p-16), p)
+            if q != p-11:
+                continue
+            name_start = next((k for k in reversed(range(max(start+34,p-180),q))
+                               if int.from_bytes(raw[k:k+2],'little') == p-k-6), None)
+            if name_start is None:
+                continue
+            name = Path(raw[name_start+2:p-4].decode('latin1')).name
+        else:
+            index = int.from_bytes(raw[p-6:p-4],'little')
+            if index >= len(names) or not names[index].lower().endswith('.xshmat'):
+                continue
+            name = Path(names[index]).name
+        a = {}
+        for _ in range(u32(raw,p-4)):
+            check(STREAM.match(raw,p), name)
+            k, count = raw[p], u32(raw,p+7)
+            check(0 < count < 500000 and k not in a, name)
+            dtype = '<u4' if k in (0,4,5) else '<f4'
+            a[k] = np.frombuffer(raw,dtype,count*widths[k],p+11).reshape(count,-1)
+            p += 11+a[k].nbytes
+        check({0,1,3,12,64} <= a.keys() and a[0].max() < len(a[1]), name)
+        yield name, a
+        start = p
+        found += 1
+    check(found == total, f'XCMSH {found}/{total}')
 
 
 def geometry(raw):
@@ -55,9 +124,12 @@ def geometry(raw):
 class MeshLibrary:
     def __init__(self, catalog, stem='_compiledMesh'):
         self.files = {}
+        self.overrides = {}
+        self.game = catalog.game
+        self.loose = {}
         folder = catalog.game/'Data'
         paths = []
-        for ext in ['pak', 'cpt', 'mod'] + (['nod'] if catalog.alternative else []):
+        for ext in layer_series(catalog.alternative):
             path = folder/(stem+'.'+ext)
             if path.exists():
                 paths.append(path)
@@ -66,23 +138,28 @@ class MeshLibrary:
                     if not patch.exists():
                         break
                     paths.append(patch)
-        for mod in catalog.selected:
+        paths.append(folder/stem)
+        for mod,folder in getattr(catalog,'packages',[(m,catalog.game/'Mods'/m) for m in catalog.selected]):
             for ext in ['m0x'] + (['n0x'] if catalog.alternative else []):
-                path = catalog.game/'Mods'/mod/(stem+'.'+ext)
+                path = folder/(stem+'.'+ext)
                 if path.exists():
                     paths.append(path)
+            paths.append(folder/stem)
         for path in paths:
+            if not path.is_file():
+                for loose in path.rglob('*'):
+                    if loose.is_file():
+                        self.loose[loose] = loose.relative_to(path).as_posix()
+                        self.register(loose.name.lower(),loose,None)
+                continue
             with path.open('rb') as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as data:
                 for entry in archive(data):
                     name = Path(entry[0]).name.lower()
                     if entry[5] & 0x8000:
                         self.files.pop(name, None)
+                        self.overrides.pop(name,None)
                     else:
-                        self.files[name] = path, entry
-        if stem != '_compiledMesh' and (folder/stem).is_dir():
-            for path in (folder/stem).rglob('*'):
-                if path.is_file():
-                    self.files[path.name.lower()] = path, None
+                        self.register(name,path,entry)
         self.get = lru_cache(maxsize=256)(self.load)
         self.cells = None
         self.cell = lru_cache(maxsize=12)(self.read_cell)
@@ -116,22 +193,51 @@ class MeshLibrary:
             except (ValueError, IndexError, OSError, zlib.error, struct.error):
                 continue
 
+    def resource_path(self,name):
+        path,entry = self.files[name]
+        return entry[0] if entry else self.loose[path]
+
+    def register(self,name,path,entry):
+        if name in self.files and name.endswith(('.xcmsh','.xnvmsh','.xlmp','.secdat')):
+            self.overrides.setdefault(name,[]).append(self.files[name])
+        self.files[name] = path,entry
+
+    def sources(self,name):
+        if name not in self.overrides:
+            return []
+        result = []
+        previous = None
+        for path,entry in [*self.overrides[name],self.files[name]]:
+            data = self.read_entry(path,entry)
+            source = path.relative_to(self.game).as_posix()
+            if previous==data:
+                result[-1] = source
+            else:
+                result.append(source)
+            previous = data
+        return result if len(result)>1 else []
+
     def read(self, name):
-        path, entry = self.files[name]
+        return self.read_entry(*self.files[name])
+
+    @staticmethod
+    def read_entry(path,entry):
         if entry is None:
             return path.read_bytes()
         with path.open('rb') as f:
             f.seek(entry[1])
-            return unpack(f.read(entry[2]), (name, 0, *entry[2:]))
+            return unpack(f.read(entry[2]), (entry[0], 0, *entry[2:]))
+
+    def mesh_name(self,name):
+        if name.endswith('.xlmsh'):
+            refs = re.findall(rb'[\w. -]+\.xcmsh', self.read(name), re.I)
+            name = next((r.decode('latin1').lower() for r in refs if r.decode('latin1').lower() in self.files),None)
+            check(name,'Missing XCMSH reference.')
+        return name
 
     def load(self, name):
         try:
-            raw = self.read(name)
-            if name.endswith('.xlmsh'):
-                refs = re.findall(rb'[\w. -]+\.xcmsh', raw, re.I)
-                name = next(r.decode('latin1').lower() for r in refs if r.decode('latin1').lower() in self.files)
-                raw = self.read(name)
-            return geometry(raw)
+            return geometry(self.read(self.mesh_name(name)))
         except (ValueError, StopIteration, KeyError, IndexError, OSError, zlib.error, struct.error):
             return None
 
@@ -154,7 +260,7 @@ def region(catalog, surface, x, z, focus='', radius=6000, keep=()):
                 match = re.search(r'_x(-?\d+)y0z(-?\d+)_cstat',path,re.I)
                 sectors[path] = bool(match and max(abs(x-int(match[1])), abs(z-int(match[2]))) > 5000)
             distance = (x-xyz[0])**2 + (z-xyz[2])**2
-            key = kind, name.lower() if kind == 'item' else model
+            key = kind, name.lower() if kind in ('item','point') else model
             rank = (sectors[path], distance)
             if key not in palette or rank < palette[key][0]:
                 palette[key] = rank, (uid, name, model, kind, near, round(distance**.5/100))
@@ -198,7 +304,8 @@ def describe(world, uid, entry=None):
         at = layer.offsets[index]
         original = struct.unpack_from('<16f', layer.raw, at)
         bounds = struct.unpack_from('<6f', layer.raw, at+152)
-    valid = all(abs(v) < 1000000 for v in bounds) and all(a <= b for a,b in zip(bounds, bounds[3:]))
+    # FreePoint has a large interaction volume, not a physical obstacle.
+    valid = kind!='point' and all(abs(v) < 1000000 for v in bounds) and all(a <= b for a,b in zip(bounds, bounds[3:]))
     return dict(uid=uid, path=path, name=name, model=model, kind=kind, matrix=original,
                 static=layer.static, scatter=index < 0, copyable=copyable,
                 children=len(layer.children.get(index, ())), bounds=bounds if valid else None)

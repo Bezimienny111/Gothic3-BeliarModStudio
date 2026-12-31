@@ -6,7 +6,13 @@ new java.io.DataInputStream(java.lang.System['in']).readFully(bytes)
 var archive = FileUtil.openArchive(new Reader(bytes), false)
 var item = archive.getEntityByGuid(arguments[1]).get()
 print('g3dit',archive.getEntityCount(),item.getName(),item.getWorldPosition(),item.getWorldRotation())
-if(arguments[2]==='static'){
+if(arguments[2]==='point'){
+    var xyz = item.getWorldPosition()
+    if(String(item.getName()) !== 'Guard' || !item.getParent() ||
+       Math.abs(xyz.getX()-Number(arguments[3]))>.01 || Math.abs(xyz.getY()-Number(arguments[4]))>.01 ||
+       Math.abs(xyz.getZ()-Number(arguments[5]))>.01)
+        throw Error('Niespójna kopia punktu rutyny')
+}else if(arguments[2]==='static'){
     if(String(item.getName()) !== 'G3_Myrtana_House_Hut_02' || !item.getParent())
         throw Error('Niespójna kopia chaty')
 }else{

@@ -67,6 +67,15 @@ def box(raw, offset):
     return np.frombuffer(raw, '<f4', 6, offset).reshape(2, 3).astype(float)
 
 
+def transformed_bounds(raw,p,pose):
+    local = box(raw,p+152)
+    if not (local[0] <= local[1]).all():
+        return local
+    centre = local.mean(0) @ pose[:3, :3] + pose[3, :3]
+    half = (local[1]-local[0])/2 @ np.abs(pose[:3, :3])
+    return np.array([centre-half, centre+half])
+
+
 def union(a, b):
     return np.array([np.minimum(a[0], b[0]), np.maximum(a[1], b[1])])
 
@@ -192,12 +201,7 @@ class DynamicLayer:
         data[p:p+64] = pose.astype('<f4').tobytes()
         if root:
             data[p+64:p+128] = data[p:p+64]
-        local = box(data, p+152)
-        if not (local[0] <= local[1]).all():
-            return local
-        centre = local.mean(0) @ pose[:3, :3] + pose[3, :3]
-        half = (local[1]-local[0])/2 @ np.abs(pose[:3, :3])
-        bounds = np.array([centre-half, centre+half])
+        bounds = transformed_bounds(data,p,pose)
         set_bounds(data, p, bounds, False)
         set_bounds(data, p, bounds, True)
         return bounds
@@ -273,8 +277,9 @@ class World:
             add(uid, self.objects[change.get('copyOf', uid)], change['xyz'])
         return list(points.values())
 
-    def validate(self, moves):
+    def validate(self, moves, saved_sources=None):
         check(isinstance(moves, dict), 'Nieprawidłowa lista zmian świata.')
+        saved = {path.replace('\\','/').casefold() for path in saved_sources or ()}
         for uid, change in moves.items():
             source = change.get('copyOf', uid)
             if source not in self.objects and source.startswith('v:'):
@@ -282,11 +287,19 @@ class World:
             check(source in self.objects, 'Brak obiektu źródłowego w wybranych warstwach.')
             path, index, *_ = self.objects[source]
             layer = self.layers[path]
+            if layer.static and saved:
+                # Faction variants reuse GUIDs even when they live in different layers.
+                check(path.replace('\\','/').casefold() in saved,
+                      'Obiekt jest teraz w innej warstwie świata. Przywróć ustawienia sektorów i modów projektu. · '
+                      +source+' · '+path)
             if layer.static and index >= 0:
                 original = matrix(layer.raw, layer.offsets[index])
                 check(abs(np.linalg.det(original[:3,:3])) > 1e-10, 'Nie można zmienić obiektu o zerowej skali.')
             if 'copyOf' in change:
-                check(self.objects[source][-1] and uid not in self.objects and str(uuid.UUID(uid)) == uid,
+                check(uid not in self.objects,
+                      'GUID kopii już istnieje w świecie. Sprawdź, czy projekt jest już zainstalowany. '
+                      'Do edycji wybierz źródła sprzed wdrożenia. · '+uid)
+                check(self.objects[source][-1] and str(uuid.UUID(uid)) == uid,
                       'Nie można skopiować tego obiektu.')
             check(isinstance(change['xyz'], list) and len(change['xyz']) == 3
                   and all(type(v) in (float, int) and abs(v) < 1000000 for v in change['xyz'])
@@ -296,6 +309,9 @@ class World:
                   'Sprawdź współrzędne, obrót i skalę (0,1–5).')
             if self.objects[source][5] == 'npc':
                 check(not change.get('pitch') and not change.get('roll'), 'Postać można obracać tylko wokół osi Y.')
+            if self.objects[source][5] == 'point':
+                check(change['scale']==1 and not change.get('pitch') and not change.get('roll'),
+                      'Punkt rutyny dopuszcza tylko przesunięcie i obrót wokół osi Y.')
 
     def sync(self, moves, locations):
         for uid in self.moves.keys() | moves.keys():

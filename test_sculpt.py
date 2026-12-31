@@ -1,10 +1,23 @@
 """Run python -B test_sculpt.py with Gothic 3 installed. No project or mod is written."""
+from pathlib import Path
+
 import numpy as np
 
 from formats import archive, unpack, u32
 from meshes import streams
-from sculpt import heights, physics_arrays, validate
+from sculpt import export, heights, physics_arrays, validate
 from studio import Studio
+from terrain_checks import inspect
+
+
+def collision_points(phys):
+    offset = 64
+    parts = []
+    for _ in range(u32(phys, 60)):
+        size = u32(phys, offset)
+        parts.append(physics_arrays(phys[offset+8:offset+8+size])[0])
+        offset += size+8
+    return np.concatenate(parts)*100
 
 stroke = dict(x=0, y=0, z=0, mode='raise', radius=900, power=40, target=0)
 vertices = np.array([[0, 0, 0], [600, 0, 0], [900, 0, 0], [0, -1200, 0]])
@@ -27,7 +40,7 @@ assert set(package) == {'mod.json', 'Readme/readme_pl.md', '_compiledMesh.m0x'}
 raw = package['_compiledMesh.m0x']
 files = {e[0]: unpack(raw, e) for e in archive(raw)}
 assert len(files) == 8
-shared = 0
+shared = []
 for name, data in files.items():
     if not name.endswith('.xcmsh'):
         continue
@@ -40,15 +53,24 @@ for name, data in files.items():
     if not len(seam):
         continue
     assert np.allclose(seam[:, 1], y+40)
-    shared += 1
+    shared.append(Path(name).name.lower())
     phys = files[name[:-6]+'.xnvmsh']
-    offset = 64
-    parts = []
-    for _ in range(u32(phys, 60)):
-        size = u32(phys, offset)
-        parts.append(physics_arrays(phys[offset+8:offset+8+size])[0])
-        offset += size+8
-    distance = np.abs(np.concatenate(parts)*100-[x, y+40, z]).max(axis=1)
+    distance = np.abs(collision_points(phys)-[x, y+40, z]).max(axis=1)
     assert distance.min() < .02
-assert shared >= 2
-print('OK · terrain brushes, native mesh pair export, shared vertices and collisions')
+assert len(shared) >= 2
+models = {Path(k).name.lower(): v for k,v in files.items() if k.endswith('.xcmsh')}
+report, _ = inspect(s.catalog, models, s.sculpt)
+assert all(row['status']=='countsOnly' for row in report['lighting']), report
+assert not report['newOpenEdges']
+models.pop(shared[0])
+assert inspect(s.catalog,models,s.sculpt)[0]['newOpenEdges']
+
+# Three distinct levels share X/Z at the seam of Myrtana cells 302 and 325.
+x, y, z = -116484.78125, 4275.03271484375, 100480.5625
+stack = export(s.catalog, [dict(stroke, x=x, y=y, z=z, radius=300)])
+assert len(stack)==4
+for name, data in stack.items():
+    points = streams(data)[0].reshape(-1,3) if name.endswith('.xcmsh') else collision_points(data)
+    column = points[np.abs(points[:, ::2]-[x,z]).max(axis=1)<.02]
+    assert np.allclose(np.unique(column[:, 1]), [y+40, 5389.74, 6194.519], atol=.02, rtol=0)
+print('OK · terrain brushes, native mesh pairs, seams, stacked surfaces and collisions')

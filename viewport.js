@@ -18,6 +18,29 @@ function placedMatrix(obj,change){
  m.splice(12,3,...change.xyz)
  return m
 }
+function worldEntries(region,moves,x,z,radius){
+ const entries=[],sources=new Map(region.objects.map(o=>[o.uid,o]))
+ function include(obj,uid){
+  if(!obj)return
+  const pose=placedMatrix(obj,moves[uid])
+  if(!moves[uid]&&Math.max(Math.abs(pose[12]-x),Math.abs(pose[14]-z))>=radius)return
+  entries.push({...obj,uid,pose,box:sceneBounds(obj,pose)})
+ }
+ for(const obj of region.objects)include(obj,obj.uid)
+ for(const [id,m] of Object.entries(moves))if(m.copyOf)include(sources.get(m.copyOf),id)
+ return entries
+}
+function sceneBounds(o,m){
+ if(!o.bounds)return null
+ const a=m.slice(12,15),b=a.slice()
+ for(let axis=0;axis<3;axis++)for(let j=0;j<3;j++){
+  const u=o.bounds[axis]*m[axis*4+j],v=o.bounds[axis+3]*m[axis*4+j]
+  a[j]+=Math.min(u,v)
+  b[j]+=Math.max(u,v)
+ }
+ return [a,b]
+}
+if(typeof module!=='undefined')module.exports={worldEntries}
 // Nearest intersection with the rendered triangle, including sloping terrain.
 function terrainHit(floor,origin,ray,face=false){
  const [x,y,z]=origin,[dx,dy,dz]=ray
@@ -107,6 +130,13 @@ function worldView(canvas,region,camera){
  void main(){
    if(shadowPass){pixel=vec4(1.);return;}
    if(mode==2){pixel=vec4(paint,1.);return;}
+   if(mode==4){
+     vec3 dist=bary/max(fwidth(bary),vec3(.00001));
+     float edge=1.-smoothstep(.0,.9,min(dist.x,min(dist.y,dist.z)));
+     pixel=vec4(mix(vec3(.13,.75,.49),vec3(.49,1.,.88),edge),.54+edge*.28);
+     return;
+   }
+   if(mode==5){pixel=vec4(paint,1.);return;}
    vec3 n=normalize(cross(dFdx(worldPos),dFdy(worldPos)));
    vec3 base=paint;
    if(mode==1){
@@ -174,11 +204,6 @@ function worldView(canvas,region,camera){
  gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.TEXTURE_2D,shade,0)
  gl.drawBuffers([gl.NONE]);gl.readBuffer(gl.NONE)
  gl.bindFramebuffer(gl.FRAMEBUFFER,null)
- function decode(s,type){
-  const binary=atob(s),buf=new Uint8Array(binary.length)
-  for(let i=0;i<binary.length;i++)buf[i]=binary.charCodeAt(i)
-  return new type(buf.buffer)
- }
  function upload(key,points,indices){
   const vao=gl.createVertexArray()
   gl.bindVertexArray(vao)
@@ -195,11 +220,11 @@ function worldView(canvas,region,camera){
   objects.set(key,{vao,count:indices?indices.length:points.length/3,indices:!!indices,points:region.floor?null:points})
  }
  function add(key,mesh){
-  if(mesh&&!objects.has(key))upload(key,decode(mesh[0],Float32Array),decode(mesh[1],Uint32Array))
+  if(mesh&&!objects.has(key))upload(key,decodeArray(mesh[0]),decodeArray(mesh[1],Uint32Array))
  }
- let floor=region.floor&&decode(region.floor,Float32Array)
+ let floor=region.floor&&decodeArray(region.floor)
  if(floor)upload('ground',floor)
- const land=region.surfaces?.length?cellGeometry(region,floor.slice(),decode):null
+ const land=region.surfaces?.length?cellGeometry(region,floor.slice(),decodeArray):null
  const groundBuffer=buffers[0],uvBuffer=gl.createBuffer()
  buffers.push(uvBuffer)
  if(land){
@@ -285,6 +310,9 @@ function worldView(canvas,region,camera){
  solid('leaf',[[.3,0],[.4,.36],[.63,.5],[.86,.38],[1,0]])
  solid('pine',[[.16,0],[.22,.5],[.57,.23],[.49,.37],[1,0]])
  solid('bush',[[.01,0],[.19,.4],[.48,.5],[.84,.34],[1,0]])
+ solid('walker',[[0,0],[.06,.78],[.92,1],[1,0]])
+ solid('walkerHead',[[0,0],[.14,.73],[.5,1],[.85,.74],[1,0]])
+ let navTile=null,navBuffer
  const blades=[]
  for(let i=0;i<12;i++){
   const x=Math.cos(i*2.4),z=Math.sin(i*2.4),r=.15+.03*i
@@ -393,11 +421,45 @@ function worldView(canvas,region,camera){
    else gl.drawArrays(gl.TRIANGLES,0,mesh.count)
   }
   render('ground',identity,[.45,.59,.32],1,0)
+  if(!shadowPass&&!picking&&settings.navTile){
+   if(navTile!==settings.navTile){
+    navTile=settings.navTile
+    const surface=navTile.triangles.slice()
+    for(let i=1;i<surface.length;i+=3)surface[i]+=8
+    if(!navBuffer){upload('navmesh',surface);navBuffer=buffers.at(-1)}
+    else{
+     gl.bindBuffer(gl.ARRAY_BUFFER,navBuffer)
+     gl.bufferData(gl.ARRAY_BUFFER,surface,gl.DYNAMIC_DRAW)
+     objects.get('navmesh').count=surface.length/3
+    }
+   }
+   gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA)
+   gl.depthMask(false);render('navmesh',identity,[0,0,0],4,0);gl.depthMask(true);gl.disable(gl.BLEND)
+  }
+  if(!picking&&settings.agent){
+   const {position:[x,y,z],yaw,stride,height}=settings.agent
+   const c=Math.cos(yaw),s=Math.sin(yaw),scale=height/180
+   function limb(side,base,len,r,step,color,head=false){
+    const mat=[r*c,0,-r*s,0,step*s,len,step*c,0,r*s,0,r*c,0,0,0,0,1]
+    for(let i=0;i<12;i++)mat[i]*=scale
+    mat[12]=x+(side*c-(base===0?step*s:0))*scale
+    mat[13]=y+base*scale
+    mat[14]=z+(-side*s-(base===0?step*c:0))*scale
+    render(head?'walkerHead':'walker',mat,color,5,0)
+   }
+   const gold=[1,.67,.09],ink=[.11,.16,.29]
+   limb(0,77,76,23,0,gold)
+   limb(0,149,31,15,0,[1,.87,.61],true)
+   for(const side of [-1,1]){
+    limb(side*11,0,84,10,side*stride*27,ink)
+    limb(side*26,83,61,8,side*stride*21,gold)
+   }
+  }
   if(settings.bare)return
   if(settings.scenery)for(const [key,mat] of region.scenery)render(key,mat,tint(key),0,0)
   entries.forEach((obj,i)=>{
    const mode=obj.uid===selected?3:0
-   if(obj.static&&!mode){
+   if(obj.static&&!mode&&obj.kind!=='point'){
     const layer={rock:'rocks',grass:'grass',tree:'plants',bush:'plants'}[obj.kind]||'scenery'
     if(!settings[layer])return
    }
@@ -412,7 +474,7 @@ function worldView(canvas,region,camera){
    }
    const key=objects.has(obj.model)?obj.model:'marker'
    if(key==='marker'&&!settings.markers&&obj.uid!==selected)return
-   render(key,obj.pose,obj.kind==='npc'?[.21,.85,.77]:obj.kind==='item'?[.97,.78,.28]:tint(key),obj.uid===selected?3:0,i+1)
+   render(key,obj.pose,obj.kind==='point'?[.74,.45,1]:obj.kind==='npc'?[.21,.85,.77]:obj.kind==='item'?[.97,.78,.28]:tint(key),obj.uid===selected?3:0,i+1)
   })
  }
  function pick(x,y,entries,selected,settings){

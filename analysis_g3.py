@@ -42,6 +42,8 @@ def cycles(edges):
 
 class Audit:
     def __init__(self, catalog, rows, language, instances=None, locations=None):
+        self.inactive = getattr(catalog,'inactive',{})
+        self.sector_layers = catalog.sectors.by_file if hasattr(catalog,'sectors') else {}
         self.rows = rows
         self.lang = language
         self.column = 2*LANGS.index(language)
@@ -186,7 +188,9 @@ class Audit:
             else:
                 self.warn(node, f'Nie rozpoznano obiektu, strefy lub aliasu • {key}')
         elif not self.locations.get(key) and not self.fixed.get(key) and not self.sources[key] and key not in ('pc_hero', 'world_mcp'):
-            if self.has_world_source(key):
+            if self.inactive.get(key):
+                self.warn(node, f'{key} • wykryto w wyłączonej warstwie. Sprawdź sektor i alternatywne źródła.')
+            elif self.has_world_source(key):
                 self.warn(node, f'{key} • możliwe źródło w zestawie. Sprawdź losowanie i dostępność.')
             elif self.loot[key]:
                 self.warn(node, f'{key} • brak potwierdzonego posiadacza zestawu z dostępnym łupem lub aktywnym handlem.')
@@ -345,7 +349,11 @@ class Audit:
                 for xyz, _, _ in self.locations.get(name, ()):
                     targets.append(dict(key=name, xyz=xyz))
         for xyz, file, source in self.locations.get(item, ()):
-            rows.append(dict(kind='world', name=item, xyz=xyz, file=file, source=source))
+            uncertain = self.sector_layers.get(file)=='unknown'
+            rows.append(dict(kind='world', name=item, xyz=xyz, file=file, source=source,
+                             uncertain=uncertain))
+        for xyz,file,source in self.inactive.get(item,()):
+            rows.append(dict(kind='world',name=item,xyz=xyz,file=file,source=source,reason='Wyłączony sektor'))
 
         def holder(uid, **details):
             name, xyz, path, source, _, _ = self.inventories[uid]

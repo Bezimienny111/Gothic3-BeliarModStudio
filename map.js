@@ -4,6 +4,7 @@ const atlas = $('atlas')
 const canvas = $('mapCanvas')
 const ctx = canvas.getContext('2d')
 const layers = {
+ navmesh:['NavMesh','#28b28a'],
  place:['Miejsca','#ffe1a0'], npc:['Postacie','#903758'], item:['Przedmioty','#f69021'],
  spawn:['Spawn','#8345b5'], other:['Inne obiekty','#4565a8'], network:['Strefy AI','#00b9bd'],
  tree:['Drzewa','#174d30'], bush:['Krzewy i rośliny','#95d04e'], rock:['Skały i kamienie','#a89c95'], building:['Budynki','#c47542']
@@ -13,7 +14,7 @@ const placeNames = {FireClan:'Klan Ognia',HammerClan:'Klan Młota',WolfClan:'Kla
  'Kap Dun':'Cape Dun',Vangard:'Vengard',MoraSul:'Mora Sul',AlShedim:'Al Shedim',BenSala:'Ben Sala',BenErai:'Ben Erai',
  'AlShedim Temple':'Świątynia Al Shedim','MoraSul Temple':'Świątynia Mora Sul','KDW Camp':'Obóz KDW'}
 const mapState = {revision:-1, scale:1, cx:0, cz:0, width:0, height:0, clicks:[], pins:[], selected:null,
- focus:null, search:null, from:null, to:null, route:null, routeError:'', request:0, pick:0}
+ focus:null, search:null, from:null, to:null, route:null, routeError:'', circles:false, clearance:0, request:0, pick:0}
 const mapX = x => (x-mapState.cx)*mapState.scale+mapState.width/2
 const mapY = z => (mapState.cz-z)*mapState.scale+mapState.height/2
 const pointAt = (x,y) => [Math.round(mapState.cx+(x-mapState.width/2)/mapState.scale),
@@ -37,7 +38,8 @@ function mapPins(world){
   const name=title && title!=='-'?title:id
   for(const [xyz,file,source] of locations){
    const uid=inventories.get(key+'|'+xyz.join('/'))
-   pins.push({key,type,name,xyz,file,source,uid})
+   const label=world.sectors[file]==='active'?localText('Aktywny sektor','Active sector'):localText('Nieustalony sektor','Unknown sector')
+   pins.push({key,type,name,xyz,file,source:source+' · '+label,uid})
   }
  }
  for(const [key,xyz,info,source,slot,arg] of world.spawns){
@@ -52,13 +54,17 @@ async function openWorld(related=false,origin=null,destination=null){
  await run(async()=>{
   const m=mapState
   if(m.revision!==state.revision){
+   m.navTile=null
+   $('navAtlas').hidden=true
+   $('layer-navmesh').checked=false
    $('spinner').textContent='Generowanie mapy i odczyt nawigacji…'
    const world=await api('world')
-   if(!m.image){
+   if(!m.image||m.game!==state.game){
     const image=new Image()
     image.src='/relief.png'
     await image.decode()
     m.image=image
+    m.game=state.game
    }
    m.world=world
    m.pins=mapPins(world)
@@ -67,6 +73,10 @@ async function openWorld(related=false,origin=null,destination=null){
    m.routeError=''
    m.request++
    $('mapStats').textContent=`${count(m.pins.length)} punktów · ${count(world.zones.length)} stref · ${count(world.paths.length)} połączeń`
+   $('mapStats').textContent+=' · Y 2D · _compiledMesh.pak'
+   $('mapStats').title=localText('Mapa wysokości 2D nie uwzględnia zmian terenu. Zweryfikuj wysokość w edytorze 3D.','The 2D relief excludes terrain edits. Verify height in the 3D editor.')
+   $('mapStats').title+=' '+localText('Blokady XNAV przypisane do stref','XNAV exclusions assigned to zones')+
+    ' · '+world.exclusions.length+' · '+localText('pominięte','skipped')+' '+world.unassignedBlocks
   }
   $('mapFocus').disabled=!current||current.draft||kind==='text'
   $('mapSearch').value=''
@@ -85,7 +95,7 @@ async function openWorld(related=false,origin=null,destination=null){
    selectPin(origin,true)
    routeInfo()
    if(destination)await setRoute('to',destination)
-   else writeStatus('Źródło przedmiotu · zamknij mapę, aby wrócić do wyników.')
+   else writeStatus(origin.status||'Źródło przedmiotu · zamknij mapę, aby wrócić do wyników.')
   }else if(related)focusEntry()
   else fitWorld()
  })
@@ -235,6 +245,50 @@ function drawPins(){
  }
 }
 
+function drawNavTile({triangles:p,path,center:[x,z],radius:r}){
+ ctx.beginPath()
+ for(let i=0;i<p.length;i+=9){
+  ctx.moveTo(mapX(p[i]),mapY(p[i+2]))
+  ctx.lineTo(mapX(p[i+3]),mapY(p[i+5]))
+  ctx.lineTo(mapX(p[i+6]),mapY(p[i+8]))
+  ctx.closePath()
+ }
+ ctx.fillStyle='#22dc91a0';ctx.fill()
+ ctx.strokeStyle='#124c42aa';ctx.lineWidth=.6;ctx.stroke()
+ ctx.strokeStyle='#ffecac';ctx.lineWidth=2
+ ctx.strokeRect(mapX(x-r),mapY(z+r),2*r*mapState.scale,2*r*mapState.scale)
+ if(path.length){
+  strokeLine(path,'#523c29',6);strokeLine(path,'#ffcb48',3)
+  for(const [v,t] of [[path[0],'A'],[path.at(-1),'B']])marker(mapX(v[0]),mapY(v[2]),'#205744',11,t)
+ }
+}
+function showNavTile(tile){
+ if(!atlas.open)return
+ const m=mapState
+ m.navTile=tile
+ $('navAtlas').hidden=false
+ $('layer-navmesh').checked=true
+ $('navMapInfo').textContent=`${tile.radius/50} m × ${tile.radius/50} m · ${tile.polys} pol.`
+ ;[m.cx,m.cz]=tile.center
+ m.scale=Math.min(m.width,m.height)*.46/tile.radius
+ paint()
+}
+async function rebuildNavHere(){
+ const m=mapState,x=m.cx,z=m.cz,radius=m.navTile?.radius||6000,revision=state.revision
+ $('navMapInfo').textContent='Recast…'
+ $('navHere').disabled=true
+ try{
+  const keep=Object.entries(state.moves).map(([id,op])=>op.copyOf||id)
+  const region=await api('region',{x,z,radius,keep})
+  if(!region.visual)throw Error('Brak powierzchni.')
+  const land=cellGeometry(region,decodeArray(region.floor),decodeArray)
+  land.rebuild(state.sculpt)
+  const entries=worldEntries(region,state.moves,x,z,radius)
+  const tile=await generateNav({center:[x,z],radius,region,entries,floor:land.floor},state.navPlan)
+  if(visibleLayer('navmesh')&&revision===state.revision)showNavTile(tile)
+ }catch(e){$('navMapInfo').textContent=e.message}
+ finally{$('navHere').disabled=false}
+}
 function paint(){
  const m=mapState
  if(!atlas.open||!m.world)return
@@ -243,14 +297,37 @@ function paint(){
  const side=m.world.width*m.scale
  ctx.drawImage(m.image,mapX(m.world.west),mapY(m.world.north),side,side)
  ctx.lineJoin=ctx.lineCap='round'
+ if(m.navTile&&visibleLayer('navmesh'))drawNavTile(m.navTile)
  if(visibleLayer('network')){
   for(const polygon of m.world.zones)strokeLine(polygon,'#164440aa',1,true)
+  for(const polygon of m.world.exclusions){
+   strokeLine(polygon,'#8f2134',1,true)
+   ctx.fillStyle='#be244652'
+   ctx.fill()
+  }
   for(const line of m.world.paths)strokeLine(line,'#40fff1',2)
+  ctx.setLineDash([6,4])
+  for(const pair of state.navPlan.links||[])strokeLine(pair,'#ffb938',3)
+  ctx.setLineDash([])
+  for(const [i,pair] of (state.navPlan.links||[]).entries()){
+   for(const [end,p] of pair.entries())marker(mapX(p[0]),mapY(p[2]),'#784016',12,(end?'B':'A')+(i+1))
+  }
  }
- if(m.route){
-  const path=m.route.points
-  strokeLine(path,'#4e230f',6)
-  strokeLine(path,'#ffb938',3.5)
+ for(const path of [m.route?.before,m.route?.after]){
+  for(const polygon of path?.circleExclusions||[])strokeLine(polygon,'#dc5107',2,true)
+ }
+ for(const polygon of m.route?.addedExclusions||[]){
+  strokeLine(polygon,'#711660',2,true)
+  ctx.fillStyle='#d141bc66'
+  ctx.fill()
+ }
+ for(const [route,project] of [[m.route?.after,true],[m.route?.before,false]]){
+  if(!route?.points)continue
+  const path=route.points
+  const original=!project&&m.route.after
+  if(original)ctx.setLineDash([8,6])
+  strokeLine(path,original?'#123b4e':'#4e230f',6)
+  strokeLine(path,original?'#87eaff':'#ffb938',3.5)
   ctx.setLineDash([6,4])
   strokeLine([m.from.xyz,path[0]],'#ffef9a',3)
   strokeLine([path.at(-1),m.to.xyz],'#ffef9a',3)
@@ -302,7 +379,10 @@ function drawSelection(){
  ${ok?'<button id="copyXYZ">Kopiuj XYZ</button>':'<small>Brak powierzchni. Wybierz inny punkt lub obiekt.</small>'}
  ${canOpen?'<button id="mapEdit">Otwórz wpis</button>':''}
  ${pin.uid?'<button id="mapStock">Ekwipunek obiektu</button>':''}
- ${canSpawn?`<button id="mapSpawn" title="${esc(current.name)}">Spawn tutaj</button>`:''}`
+ ${canSpawn?`<button id="mapSpawn" title="${esc(current.name)}">Spawn tutaj</button>`:''}
+ ${ok?`<button id="checkSky">${localText('Sprawdź światło otoczenia','Check ambient light')}</button>
+ <div id="skyResult" role="status"></div>`:''}`
+ if(ok)$('checkSky').onclick=()=>checkSky(pin,$('checkSky'),$('skyResult'))
  if(ok)$('copyXYZ').onclick=async()=>{
   try{
    await navigator.clipboard.writeText(pin.xyz.join('/'))
@@ -327,15 +407,94 @@ function drawSelection(){
   spawn(pin.xyz)
  }
 }
+async function checkSky(pin,button,output){
+ const t=localText
+ button.disabled=true
+ output.textContent=t('Sprawdzam zasłonięcie nieba…','Checking sky visibility…')
+ try{
+  const r=await api('sky',{xyz:pin.xyz})
+  if(mapState.selected!==pin)return
+  const n=r.nearest,p=r.peak
+  const warning=r.staticError>r.terrainError
+  const peakError=p&&Math.abs(p.before-p.stored)
+  output.innerHTML=`<p><b>${t('Symulacja','Simulation')} · ${r.tested} ${t('próbek do','samples within')} ${r.radiusCm/100} m</b></p>
+   <small>${t('Oryginalny teren i modele CStat. Pomija pędzel terenu i SpeedTree.','Source terrain and CStat models. Excludes terrain brushes and SpeedTree.')}</small>
+   <p>${t('Najbliższy punkt','Nearest point')} · ${n.distanceCm} cm<br>
+   XLMP α ${n.stored} · ${t('sam teren','terrain only')} ${n.terrain}<br>
+   ${t('Z modelami przed i po','With models before and after')} · ${n.before} → ${n.after}</p>
+   <p>${t('Średni błąd względem XLMP','Mean absolute error vs XLMP')}<br>
+   ${t('Sam teren','Terrain only')} ${r.terrainError} · ${t('z modelami','with models')} ${r.staticError}</p>
+   ${warning?`<p class="warning">${t('Modele zwiększają błąd. Sprawdź cień w grze.','Models increase the error. Verify shadows in game.')}</p>`:''}
+   ${r.belowRange?`<p class="warning">${t('Próbki ciemniejsze niż minimum symulacji (178)','Samples darker than the simulation minimum (178)')} · ${r.belowRange}</p>`:''}
+   ${r.sectorErrors.length||Object.keys(r.unresolvedLayers).length?`<p class="warning">${t('W świecie są sektory z niepełnymi danymi.','Some world sectors have incomplete data.')}</p>`:''}
+   <p>${t('Zmiana po edycji modeli','Changed after model edits')} · ${r.changed} / ${r.tested}</p>
+   ${p&&peakError>Math.abs(p.after-p.before)?`<p class="warning">${t('W punkcie największej zmiany błąd przed edycją','At the largest change, the initial error')} (${peakError}) ${t('przekracza przewidywaną zmianę','exceeds the predicted change')} (${Math.abs(p.after-p.before)}).</p>`:''}
+   ${p?`<button>${t('Pokaż największą zmianę','Show largest change')} · ${p.before} → ${p.after}</button>`:''}`
+  if(p)output.querySelector('button').onclick=()=>selectPin({
+   type:'other',key:'XLMP',xyz:p.xyz,file:p.cell,name:t('Zmiana światła otoczenia','Ambient light change'),
+   source:`XLMP α ${p.stored} · ${t('symulacja','simulation')} ${p.before} → ${p.after}`
+  },true)
+ }catch(e){
+  output.textContent=e.message
+ }finally{button.disabled=false}
+}
+function routeSummary(info,title){
+ const t=localText
+ if(!info)return ''
+ const heading=title?`<b>${title}</b><br>`:''
+ if(info.error)return `<div class="warning">${heading}${esc(info.error)}</div>`
+ const gap=info.gaps.some(v=>v>0)||info.blockedEnds?.length
+ const metres=(info.lengthM??info.distance).toLocaleString(t('pl-PL','en-GB'))
+ return `<div class="${gap?'warning':'success'}">${heading}${metres} m · ${t('przejścia','crossings')} ${info.crossings}
+  ${gap?`<br>${t('Przesunięcie końców trasy','Endpoint adjustment')} · A ${info.gaps[0]} m · B ${info.gaps[1]} m`:''}
+  ${info.circleExclusions?`<br>${t('Uwzględnione przeszkody kołowe','Circular obstacles considered')} · ${info.circleExclusions.length}`:''}
+  ${(info.pathObstacles||[]).map(r=>`<p>${r.detour&&info.pathIds.includes(r.path)?
+    t('Obejście na ścieżce','Detour within path'):t('Wybrano inne przejście','Another crossing selected')}<br>
+    XYZ · ${esc(r.xyz.join(' / '))} cm
+    ${r.unknownHeight?t('Brak wysokości obiektu. Sprawdź poziom przejścia w 3D.','Object height unknown. Check the crossing level in 3D.'):''}
+    ${r.unknownWidth?t('Brak promienia ścieżki. Sprawdź warstwę .node.','Missing path radius. Check the .node layer.'):''}</p>`).join('')}
+  ${info.blockedEnds?.length?`<br>${t('Punkt w blokadzie. Trasa dochodzi do jej granicy.','Point inside an exclusion. The route stops at its edge.')} · ${info.blockedEnds.join(', ')}`:''}
+  ${blockedEndpointReport(info.blockedDetails,t)}
+  ${title&&info.pathIds.length?`<details><summary>${t('Ścieżki','Paths')}</summary><small style="overflow-wrap:anywhere">${esc(info.pathIds.join(' → '))}</small></details>`:''}</div>`
+}
 function routeInfo(){
  const m=mapState
- const info=m.route
- const label=pin=>pin?esc(pin.name):'wybierz na mapie'
- const details=info?`<div class="success">${info.distance.toLocaleString('pl-PL')} m · przejścia ${info.crossings}
- ${info.gaps.some(v=>v>0)?`<br>Poza siecią A ${info.gaps[0]} m i B ${info.gaps[1]} m`:''}</div>`:''
- $('routeInfo').innerHTML=`<p><b>A</b> · ${label(m.from)}<br><b>B</b> · ${label(m.to)}</p>${details}${m.routeError?`<div class="warning">${esc(m.routeError)}</div>`:''}`
+ const t=localText
+ const label=pin=>pin?esc(pin.name):t('wybierz na mapie','select on map')
+ const comparing=!!m.route?.after
+ const circles=[m.route?.before,m.route?.after].find(path=>path?.circleTotal!=null)
+ const plan=state.navPlan
+ const available=m.from&&m.to&&plan?.native&&(plan.links?.length||plan.strokes?.some(s=>s[4]<0)||
+  state.sculpt?.some(s=>s.mode!=='image')||(plan.obstacles&&Object.keys(state.moves||{}).length))
+ const container=$('routeInfo')
+ container.innerHTML=`<p><b>A</b> · ${label(m.from)}<br><b>B</b> · ${label(m.to)}</p>
+  ${routeSummary(m.route?.before,comparing?t('Przed · niebieska przerywana','Before · dashed blue'):'')}
+  ${routeSummary(m.route?.after,t('Po eksporcie · złota','After export · gold'))}
+  ${m.routeError?`<div class="warning">${esc(m.routeError)}</div>`:''}
+  ${available?`<button>${comparing?t('Pokaż tylko obecną sieć','Show current network only'):t('Porównaj z projektem','Compare with project')}</button>
+  ${m.route?.addedExclusions?.length?`<p>${t('Nowe blokady · fioletowe','New exclusions · purple')} · ${m.route.addedExclusions.length}</p>`:''}`:''}
+  ${m.from&&m.to?`<p><label><input type="checkbox" ${m.circles?'checked':''}>
+   ${t('Omijaj przeszkody kołowe','Avoid circular obstacles')} · NegCircle</label></p>
+   ${m.circles?`<label>${t('Odstęp od przeszkód (cm)','Obstacle clearance (cm)')}
+   <input type="number" min="0" max="120" step="1" required value="${m.clearance}"></label>
+   <p>${t('Pomarańczowy obrys uwzględnia odstęp od kół w strefach i na ścieżkach. Ustaw 0, aby porównać trasę bez zapasu. Odstęp działa tylko w podglądzie.',
+   'Orange outlines include clearance around circles in zones and on paths. Set 0 to compare without extra clearance. This affects the preview only.')}</p>`:''}
+   ${circles?.circleSkipped?`<details><summary>${t('Pominięte wpisy na całej mapie','Skipped entries across the map')} · ${circles.circleSkipped} / ${circles.circleTotal}</summary>
+    ${t('Studio pomija wpisy bez przypisania do znanej strefy lub ścieżki, z niedodatnim promieniem albo nierozpoznaną flagą.','Studio skips entries with no known zone or path, a nonpositive radius or an unknown flag.')}</details>`:''}
+   <p>${t('Symulacja pomija ruchome obiekty. Odstęp nie obejmuje czerwonych blokad ani krawędzi ścieżek.',
+   'The simulation skips moving objects. Clearance does not apply to red exclusions or path edges.')}</p>`:''}`
+ if(m.from&&m.to)container.querySelector('input[type=checkbox]').onchange=e=>{
+  m.circles=e.target.checked
+  return setRoute('to',m.to,comparing)
+ }
+ if(m.from&&m.to&&m.circles)container.querySelector('input[type=number]').onchange=e=>{
+  if(!e.target.reportValidity())return
+  m.clearance=e.target.valueAsNumber
+  return setRoute('to',m.to,comparing)
+ }
+ if(available)container.querySelector('button').onclick=()=>setRoute('to',m.to,!comparing)
 }
-async function setRoute(side,pin=mapState.selected){
+async function setRoute(side,pin=mapState.selected,compare=false){
  const m=mapState
  const request=++m.request
  m[side]=pin
@@ -349,16 +508,21 @@ async function setRoute(side,pin=mapState.selected){
  }
  writeStatus('Wyznaczanie trasy…')
  try{
-  const path=await api('route',{start:m.from.xyz,end:m.to.xyz})
+  const args={start:m.from.xyz,end:m.to.xyz}
+  if(m.circles)Object.assign(args,{circles:true,clearanceCm:m.clearance})
+  if(compare)args.compare=true
+  const result=await api('route',args)
   if(request!==m.request)return
-  m.route=path
-  const points=[...path.points,m.from.xyz,m.to.xyz]
+  m.route=compare?result:{before:result}
+  const paths=Object.values(m.route).filter(path=>path.points)
+  const points=[...paths.flatMap(path=>path.points),m.from.xyz,m.to.xyz]
   const x=points.map(p=>p[0]),z=points.map(p=>p[2])
   m.cx=(Math.max(...x)+Math.min(...x))/2
   m.cz=(Math.max(...z)+Math.min(...z))/2
   m.scale=Math.max(worldScale(),Math.min((m.width-100)/(Math.max(...x)-Math.min(...x)+1000),
                (m.height-120)/(Math.max(...z)-Math.min(...z)+1000),worldScale()*100))
-  writeStatus(`Trasa A–B · ${path.distance.toLocaleString('pl-PL')} m w sieci AI`)
+  writeStatus(compare?localText('Porównanie tras XNAV · A–B','XNAV route comparison · A–B'):
+   `Trasa A–B · ${result.distance.toLocaleString('pl-PL')} m w sieci AI`)
  }catch(err){
   if(request!==m.request)return
   m.routeError=err.message
@@ -420,7 +584,13 @@ function mapSearch(){
 }
 $('mapLayers').innerHTML=Object.entries(layers).map(([k,[label,color]])=>
  `<label><input id="layer-${k}" type="checkbox" ${k==='place'?'checked':''}><i style="background:${color}"></i>${label}</label>`).join('')
-$('mapLayers').onchange=paint
+$('mapLayers').onchange=()=>{
+ $('navAtlas').hidden=!visibleLayer('navmesh')
+ if(visibleLayer('navmesh')&&!mapState.navTile&&!$('navHere').disabled)rebuildNavHere()
+ paint()
+}
+$('navHere').onclick=rebuildNavHere
+$('navFocus').onclick=()=>{if(mapState.navTile)showNavTile(mapState.navTile)}
 $('mapSearch').oninput=mapSearch
 $('mapSearch').onkeydown=e=>{if(e.key==='Enter')$('mapResults').querySelector('button')?.click()}
 $('openAtlas').onclick=()=>openWorld()

@@ -38,6 +38,8 @@ studio.refresh()
 world = studio.world()
 assert any(p[:5] == ['it_apple', [89151, 5159, -10641], 'studiomaptest', 'Projekt', 0] for p in world['spawns'])
 assert len(world['zones']) > 2000 and len(world['paths']) > 3500
+assert world['exclusions'] and len(world['exclusions'])+world['unassignedBlocks']==len(studio.catalog.navigation.blocks)
+print('XNAV · exclusions',len(world['exclusions']),'unassigned',world['unassignedBlocks'],flush=True)
 hamlar = world['locations']['hamlar'][0][0]
 surface = terrain(studio.catalog.game/'Data')
 area = region(studio.catalog, surface, 89382, -10723)
@@ -61,5 +63,5 @@ for name in ('Montera', 'Reddock', 'Ishtar'):
     route = studio.catalog.navigation.route(hamlar, town)
     assert route['crossings'] > 0
     assert length(route['points'])+sum(route['gaps'])*100+10 >= dist(hamlar, town)
-    print(name, route['distance'], 'm', route['crossings'], 'przejść')
+    print(name, route['distance'], 'm', route['crossings'], 'przejść',route['blockedEnds'],route['gaps'])
 print('OK • mapa, wysokość, Spawn, strefy i trasy')

@@ -1,3 +1,20 @@
+#roadChoices,.navProps,#navModes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin:9px 0}
+#roadChoices{grid-template-columns:repeat(3,minmax(0,1fr))}
+#worldEditor #roadChoices button{display:block;padding:3px;min-width:0;font-size:11px}
+#roadChoices span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#roadChoices img{width:100%;height:46px;object-fit:cover;border-radius:4px}
+#worldEditor #roadChoices .chosen{background:#234e43;color:white}
+.navBox{background:#e5eee7;padding:10px;border-radius:9px;margin:10px 0;font-size:13px}
+.navBox a{color:#14524a}
+#worldEditor #navModes button,#worldEditor .navBox button{font-size:12px;padding:8px 6px}
+#worldEditor #navModes button[aria-pressed=true]{color:white;background:#225745}
+#navProgress{width:100%;height:6px;accent-color:#28785e}
+#navComparison:not(:empty){display:block;line-height:1.55;margin-top:8px;overflow-wrap:anywhere}
+#navTracks small{display:flex;align-items:center;gap:6px}
+#navTracks span{width:24px;border-top:4px solid #087c9d}
+#navTracks .trackBefore{border-top:4px dashed #b62d65}
+#worldEditor .navProps label{margin:0;font-size:12px}
+#navStatus,#navHint,#pathReport{display:block;line-height:1.45;margin:4px 0 8px;overflow-wrap:anywhere}
 #landTabs,.meshCommands,.texAdjust{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin:10px 0}
 #worldEditor #landTabs button,#worldEditor .meshCommands button{font-size:12px;padding:8px 1px}
 #meshTools,#paintTools,#roadTools,#routeTools,#lightTools{margin-bottom:15px}
